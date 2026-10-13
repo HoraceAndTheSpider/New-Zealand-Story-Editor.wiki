@@ -1,5 +1,27 @@
 # P09 — Verified native level-transition table, trigger checks and 4-4b distinction (13 October 2026)
 
+## Native graphic identities for placed actors — verified stock artwork (13 October 2026)
+
+The **original game** animation interpreter (RAM `$0B3F0`) and image directory (`$039AA6`) now establish native moving graphics, rather than speculative bitmap probes. Original `Disk.1` opcode bytes match the game-running RAM routine that resolves the descriptor and blits loaded data; the 289 stock bitmaps were decoded from attached original `Stage 1_1.uss`. See [Game Code and Runtime](04-game-code-and-runtime.md) for exact 16-byte descriptor, `mask + four plane-major colour bands`, palette and reproducer.
+
+| Source actor | Native animation sequence | Decoded image family | Visual identification / limit |
+|---|---|---|---|
+| Player/Tiki | player actor animation control | `$00..` original frames | Recognisable original yellow Tiki sprite with purple boots; dimensions 16×22 for `$00`, varying for poses. |
+| Direct `$04` | RAM `$080D8`; Disk `$8804E` | `$6F..` | Genuine creature/enemy-family art. Exact per-placement frame/pose unproved. |
+| Direct `$05` | RAM `$08DD8`; Disk `$88D50` | `$79..` | Genuine creature/enemy-family art; pose per placement still dynamic. |
+| Direct `$06` | RAM `$0832A`; Disk `$882A2` | `$82..` | Genuine creature/enemy-family art. |
+| Direct `$1F` (29 placed) | RAM `$07558`; Disk `$874CE` | **`$B0..$BD`** | **Original fruit, collectables and other pickup-looking objects**. Visual items vary by frame. Parameter-to-frame mapping and exact game effect still to verify. |
+| Direct `$20` (30 placed) | RAM `$075A6`; Disk `$87518` | **`$CA..$CF`** | **Original letter/bonus symbols**. Six pre-placed parameter variants `$00..$05` and six images are consistent, but parameter → specific image/reward must still be traced before writing actors. |
+
+**Distinguish two certainty levels.** That these bitmap images are original, and that the animation families contain these IDs, is confirmed by native RAM and executable source matches. **The precise image chosen at an arbitrary placement and the animation phase are *not* confirmed**. The editor's optional artwork layer therefore uses a clearly labelled representative family preview (off by default), not an asserted correct item for every `$1F/$20` record. Generator type `$03` contains a script selecting a child actor; draw a generator marker until its full script→actor mapping is proved, never an arbitrary monster.
+
+![Native fruit and other type $1F objects](images/p12_items_1f.png)
+
+![Native type $20 letter/bonus symbols](images/p12_letter_bonus_20.png)
+
+The owner has re-examined the v0.3 map and believes existing entity points look correct. Keep current original coordinates and default projection intact. Signed sprite descriptor hotspot fields enable eventual exact BOB origin comparison; any future alignment change must be based on source consumers and owner-tested gameplay, not an assumed whole-tile displacement.
+
+
 **IMPORTANT — supersedes P04–P08 claims that no actual warp source/destination records are known.** We have identified and code-traced a *separate* native stage-transition system that is neither the `$00` start entry, `$01/$02` goal, `$03` creature-generator, nor the header `+$0E/+10` coordinate pair. It comprises **20 original eight-byte entries** (one per normal selectable stage), with **12 populated and 8 zero**. This is a **verified engine-consumed transition table**, not yet an in-game-validated complete list of every secret/warp mechanism. User confirms known departures in World 1 and the special rescued-kiwi outcome on 4-4. See [Code and Runtime](04-game-code-and-runtime.md) for original instructions and their matched disk addresses.
 
 ## Binary record layout — source-extracted, big-endian
@@ -403,6 +425,20 @@ Native Disk.1 scenery backgrounds are used in the P11 mobile figures below, not 
 ![2-2 original scenery and source-vs-16px visual comparison](images/p11_native_backdrop_anchor_2_2.png)
 ![3-4 original scenery and source-vs-16px visual comparison](images/p11_native_backdrop_anchor_3_4.png)
 ![1-2 type 20 close-up with native scenery (not a moving sprite)](images/p11_type20_anchor_focus_1_2.png)
+
+### Source X/Y record units versus actor renderer visual position
+
+**New verified coordinate detail:** the original direct actor factory and native type `$03` generator routine both decode the two stored bytes to `Xtile*16 + 4` and `Ytile*16`. Exact matching opcode bytes exist at Disk `$8583A/$8B67C` and game RAM `$05872/$0B71C` in the owner's hash-verified `Stage 1_1.uss`. On a full 64×64 editor canvas, Y also includes `(64−declaredHeight)*16` for the stage's visible bottom-aligned tile area. The old marker `Xtile*16+8, Ytile*16+8` is not the code-derived origin.
+
+**Do not silently move records.** The owner also suspects up to a whole tile of X misalignment (in addition to Y). The P11.1 viewer provides separate X and Y `−16 / 0 / +16` pixel comparisons and leaves all 599 source records unchanged; full sprite graphics and their hotspot offsets still need tracing. Default markers now indicate the code-derived position, with a white source cross. Type `$20` is still a bonus/pickup **candidate**, not an identified sprite. P09 incoming/ordinary warp coordinates are not reinterpreted using the actor factory's offset.
+
+![1-1 — actor position X/Y hypotheses over source-native scenery](images/p11_xy_projection_1_1.png)
+
+![1-2 — type $20 position X/Y hypotheses over source-native scenery](images/p11_xy_projection_1_2.png)
+
+![2-2 — type $1F position X/Y hypotheses over source-native scenery](images/p11_xy_projection_2_2.png)
+
+![3-4 — type $20 position X/Y hypotheses over source-native scenery](images/p11_xy_projection_3_4.png)
 
 ## Canonical illustrated evidence (P11 handover curation)
 

@@ -1,5 +1,64 @@
 # P09 — Native transition setup, activation, dispatch and stage restart (13 October 2026)
 
+## Moving-graphics pipeline — verified original RAM renderer and image catalogue (13 October 2026)
+
+**Resolved:** the authentic Amiga game-frame data format, indexed image directory, sprite dimensions, signed drawing hotspots, bitmap mask, four colour planes and actor-sequence-to-image families. This supersedes the older P04/P10 graphics-probe warnings *for the specific native descriptor-based extraction described here*. **Not yet resolved:** the original *packed `Disk.1` → RAM* bitmap and image-directory loader/decompression. The extracted art is directly from the owner's original `Stage 1_1.uss` live RAM, not a fabricated image and not yet an independent disk-only sprite decoder. The relevant original **68000 reader instructions are byte-identical to `Disk.1`**.
+
+### Actor animation reader → image identifier
+
+`RAM $0B3F0` = `Disk.1 $8B358` (32-byte source match). The native interpreter starts with `20 6D 00 14` (`MOVEA.L $14(A5),A0`), fetches a stream position `30 2D 00 22` (`MOVE.W $22(A5),D0`), tests indexed stream word `4A 70 00 00`, and then reads the frame/control word (including `32 30 00 00` at RAM `$0B418`). `08 81 00 0F` branches for high-bit control words. Ordinary non-control image indices are written via `3B 41 00 12` (`MOVE.W D1,$12(A5)`) at **RAM `$0B480` / Disk `$8B3E8`**. The native error text `ANIM ERROR` is visible in the same saved code region at `$0B4E0`. Do **not** confuse this with the separate `$8AB32` movement-vector/countdown script reader.
+
+Known actor-family stream entries, independently source-matched with Disk: `$04` RAM `$080D8` / Disk `$8804E` refers to images `$6F..`; `$05` `$08DD8` / `$88D50` refers to `$79..`; `$06` `$0832A` / `$882A2` refers to `$82..`; direct `$1F` `$07558` / `$874CE` refers to `$B0–$BD`; direct `$20` `$075A6` / `$87518` refers to `$CA–$CF`. Original player/Tiki sequence references include image `$00` and associated player images.
+
+### Image directory → native BOB bitmap address
+
+Native drawing routine **RAM `$0BF94` / Disk `$8BEF4`**, first 12 bytes exactly `41 F9 00 02 2A A6 43 F9 00 03 9A A6`. These are two absolute `LEA` instructions: `A0 ← $022AA6` (loaded bitmap store), `A1 ← $039AA6` (loaded image directory). The renderer multiplies the frame index by `$10` to select a **16-byte descriptor**. This is the native graphics lookup that was missing through P11.
+
+For **frame `i`** (0..288, all 289 valid in the supplied stock savestate), `descriptorRAM = $039AA6 + 16*i`. In big-endian bytes:
+
+| Offset | Width | Native field |
+|---:|---:|---|
+| `+$00` | u32 | Offset into loaded bitmap store `$022AA6` |
+| `+$04` | s16 | Display-offset/hotspot X (`dx`) |
+| `+$06` | s16 | Display-offset/hotspot Y (`dy`) |
+| `+$08` | u16 | Width in pixels, `w` |
+| `+$0A` | u16 | Height in pixels, `h` |
+| `+$0C` | s16 | Repeated X drawing offset; matches `+$04` across all 289 stock records |
+| `+$0E` | s16 | Repeated Y drawing offset; matches `+$06` across all 289 stock records |
+
+At `bitmapRecordRAM = $022AA6 + offset`, the **4-byte bitmap header** stores `u16 widthInWords=ceil(w/16)`, `u16 h`, followed by **five plane-major contiguous bitmaps**. One band occupies `widthInWords * 2 * h` bytes. Band 0 is the **opaque-pixel mask** (alpha), bands 1–4 are colour-index bits 0–3. All bands are row-major within the plane, with Amiga big-endian 16-bit words, highest bit first. Non-multiple-of-16 image widths use the source word stride but crop to descriptor `w`.
+
+```text
+q = RAM[$039AA6 + 16 * frame : ... +16]
+bitmap = $022AA6 + read_be_u32(q+0)
+words = ceil(read_be_u16(q+8)/16)
+height = read_be_u16(q+10)
+assert read_be_u16(bitmap+0) == words
+assert read_be_u16(bitmap+2) == height
+planeBytes = words * 2 * height
+for each x in [0,width), y in [0,height):
+    bit(plane) = (RAM[bitmap+4 + plane*planeBytes + y*words*2 + x//8] >> (7-(x%8))) & 1
+    alpha = 255 if bit(0) else 0
+    colourIndex = bit(1) + 2*bit(2) + 4*bit(3) + 8*bit(4)
+```
+
+Palette used for verified stock preview is the 16 native bank words `0000 0307 0111 0521 0640 0430 0030 0555 0300 0007 0700 0157 0740 0662 0070 0777`; convert three 3-bit channels to 8-bit by `component * 34`. These sixteen words match independently captured original Amiga colour registers for the stock state (see Wiki 02). Actual live sprite-specific colour changes outside this state, if any, remain to be traced. Applying this indexed palette to the **properly masked five-band images** yields recognisable yellow Tiki, enemies and items. The old fixed `$80` stride, row-interleaved probes yielded wrong striped art: **do not revive them**.
+
+**Exact source-quality checks:** stock `Disk.1` SHA256 `fec7ce66934497b65745aa658599bdc697cf0ea0111d77d211fce3f48e27b416`, `Stage 1_1.uss` SHA256 `4656b4af4322ce946cd8cf0decf843ffb5a8cf7e80fbf153df5c0a2fe317cadb`; original code windows 32-byte-exact at the three listed RAM/Disk pairs; 289/289 descriptor records sane; all 289 bitmap record `widthInWords` and `height` headers equal directory dimensions; original bitmap boundaries are non-overlapping. Frame `$00`: directory RAM `$039AA6`, bitmap record RAM `$022AA6`, colour pixels start `$022AAA`, hotspot `(-7,-22)`, 16×22. Next bitmap record starts `$022B86`. These are **loaded RAM addresses**, not Disk offsets. `tests/extract_native_sprites_p12.py` reproduces all 289 RGBA PNGs and the `app/nzs-sprite-data.js` browser index using the exact attached pair; no third-party sprite images or guessed offsets.
+
+### Rendered evidence (inline, directly maintained in `wiki/images/`)
+
+![Tiki — native sprite images $00–$17, frame dimensions and bitmap RAM addresses](images/p12_tiki_player.png)
+
+![Enemy / creature art referenced by directly placed actor types $04, $05 and $06](images/p12_enemies_04_05_06.png)
+
+![Type $1F real original fruit and other pickup graphics, frames $B0–$BD](images/p12_items_1f.png)
+
+![Type $20 letter/bonus graphics, six frames $CA–$CF](images/p12_letter_bonus_20.png)
+
+**Remaining native loader investigation:** trace source loaders that populate RAM `$022AA6` bitmap store and `$039AA6` image directory. There is no proven one-to-one Disk bitmap address yet; do **not** present these PNGs as independently reconstructed from compressed `Disk.1` bytes, enable sprite writes, or assume a per-map palette applies to arbitrary replacement images. Confirm renderer hotspot/BOB placement with actual moving gameplay and note that the owner now thinks the existing v0.3 entity placement visually appears correct; do not impose guessed ±16-pixel shifts.
+
+
 **New primary discovery:** a `20 × 8` stage-transition table at loaded RAM `$04B02`, original compressed disk stream `$84B14..$84B7F`, is processed by distinct **setup**, **activation**, and **stage-commit** routines. Original `Disk.1` and the provided `Stage 1_1.uss` saved 68000 code/data were independently byte-matched. See `research/P09_trace_warps.py`, `P09_verified_findings.json`, and `P09_verification_run.txt` for fully repeatable assertions. The old “warp records not found” notes below this P09 section are **historical only**.
 
 ## A — stage setup selects one transition row
@@ -437,10 +496,37 @@ The source-backed type `$03` descriptors begin with activation thresholds follow
 
 ### Graphics uncertainty — why not repeat the earlier misleading sheets
 
-The original sprite/image **index → bitmap address** conversion has *not* been located. The visible snapshot memory around `$51030` contains patterns which can be interpreted as 16×16 four-bitplane blocks with either row-interleaved or plane-sequential layouts, but both layouts produce mixed coherent shapes and line artefacts. The known original background palette is **not proved** to be the sprite palette. The PNGs `05_graphics_RAM_probe_interleaved.png` and `...plane_sequential.png` are therefore *explicit competing diagnostics*, not validated Tiki/enemy/pickup sprites. They carry real RAM byte addresses only, never unsupported actor names.
+**Historical P10 state, now superseded by the first section of this page:** P10 could not yet map image indices to bitmap addresses, so it tried arbitrary `$51030` 16×16 memory probes. Those striped/provisional PNGs remain rejected and must never be used as art. **P12 subsequently traced the native bitmap image directory `$039AA6` and pool `$022AA6`, recovering 289 authentic frames**. Original packed disk source remains unresolved, not the runtime image index lookup.
 
 **Acceptance required to call a sprite confirmed:** trace the code consuming a sequence index, identify per-frame width/height/mask/plane organisation and palette selection, reproduce a recognisable image from source Disk bytes, and compare at least one frame with a live Amiga in-game capture. Do not use a guessed fixed 128-byte stride as an exporter.
 
+
+## Native actor/generator placement coordinate unpack (savestate-confirmed)
+
+**Verified against both supplied originals, 13 October 2026:** `Disk.1` SHA-256 `fec7ce66934497b65745aa658599bdc697cf0ea0111d77d211fce3f48e27b416`; `Stage 1_1.uss` SHA-256 `4656b4af4322ce946cd8cf0decf843ffb5a8cf7e80fbf153df5c0a2fe317cadb`. The save contains exactly `$80000` bytes of mapped game RAM beginning at USS file offset `$098C`. Original object factory and the separate generator-position consumer execute the **same 14 bytes**:
+
+| Purpose | Savestate RAM | Disk source | Matched original bytes |
+|---|---:|---:|---|
+| Direct-record / actor-factory coordinates | `$05872` | `$8583A` | `72 00 12 1A E9 41 58 41 48 41 12 1A E9 41` |
+| Type `$03` generator-position coordinates | `$0B71C` | `$8B67C` | `72 00 12 1A E9 41 58 41 48 41 12 1A E9 41` |
+
+```asm
+MOVEQ    #0,D1
+MOVE.B   (A2)+,D1      ; first source tile coordinate = X
+LSL.W    #4,D1         ; X*16
+ADDQ.W   #4,D1         ; explicit horizontal +4 pixels
+SWAP     D1            ; X in upper word
+MOVE.B   (A2)+,D1      ; second source tile coordinate = Y
+LSL.W    #4,D1         ; Y*16 in lower word
+```
+
+Thus the packed native pair is **`(Xtile×16+4, Ytile×16)`**, without the previous browser marker's assumed tile-centre `+8,+8`. In the editor's fixed 1,024×1,024 canvas, a *stage-local* top-down Y must also be placed after the inactive 64-row map prefix: `canvasY=(64−declaredHeight)×16 + Ytile×16`. This projection follows the record and map storage and does **not** determine the visible drawn top-left or feet of a variable-size BOB. The renderer/BOB hotspot, masks and exact alignment remain unknown; the user's suspected **whole-tile X and/or Y visual mismatch** cannot yet be resolved by moving disk coordinates.
+
+P11.1 leaves both dimensions in **independent, read-only ±16px display comparisons**. White `+` shows the code-proven *native anchor*; cyan shows the user-adjustable marker projection. One visible overlay might align art better, but that is not code proof of the sprite origin. Ordinary transition source and incoming positions use **different native coordinate consumers**; these X/Y options intentionally apply only to placement records, not to warps.
+
+![Original code-derived placement and nine display X/Y options, 1-2](images/p11_xy_projection_1_2.png)
+
+![Original code-derived placement and nine display X/Y options, 3-4](images/p11_xy_projection_3_4.png)
 
 ## Original movement/control stream — native decoder at Disk `$8AB32` (P11; 13 October 2026)
 
@@ -472,7 +558,7 @@ Disk $8AB50  4E 75                RTS
 
 The **proven data contract for this routine** is `[counter, X increment, Y increment]` for non-negative first words, with a separate high-bit/negative path. The exact timing/scaling of the two increments is not yet fully explained, but their consumer *adds the stored words to X/Y context positions*; consequently `$30(A5)` here cannot be a graphical frame ID. This discovery **invalidates a prior provisional P11 'frame identifier at +$30' interpretation**. It also means that earlier P10 notation calling `$B0..` and `$CA..` *sprite frames* was not independently proved; those were **raw positive control words** in the sequences. Directly associating them with graphics would be unjustified without a separate renderer consumer. The distinct native actor-sequence anchors `$04` Disk `$8804E`, `$05` `$88D50`, `$06` `$882A2`, `$1F` `$874CE`, `$20` `$87518` remain byte-verified; an execution link between those actor sequences and *this* movement routine is still to be proven, rather than assumed from common-looking words.
 
-**The authentic moving-art blocker remains:** identify code consuming the actual graphical image/frame ID and looking up dimensions, data pointer, mask and palette; trace back to its packed physical Disk block and test on a captured live screen. No original Tiki, generated enemy or pickup frame has been proved; no misleading 'sprite atlas' is included. The actual disk and 68000 source are available, but the previous saved machine RAM `Stage 1_1.uss` has not been mounted here. That snapshot is useful for mapping live rendering pointers but does not substitute for source evidence.
+**P11 historical conclusion — superseded by P12 above.** The original image index/bitmap directory, dimensions, mask, and four colour planes are now verified and 289 loaded native stock graphics have been extracted, including recognisable Tiki, creatures and items. **Still open:** source packed `Disk.1` → the loaded bitmap/directory RAM, dynamic palette and exact in-game poses/hotspots. Do not mistake this obsolete P11 observation for the current graphics status.
 
 ![Native countdown, signed position increments and separate high-bit path: code-backed, not sprite art](images/p11_native_movement_code_trace.png)
 
