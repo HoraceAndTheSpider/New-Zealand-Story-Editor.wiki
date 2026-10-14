@@ -1,14 +1,237 @@
-# P09 — Native transition setup, activation, dispatch and stage restart (13 October 2026)
+# Game Code and Runtime — original 68000 source trace
+
+## v0.12 — Carrier-family image trace: original source matched against savestate
+
+**Binary evidence (new):** actor-type table RAM `$058D2 + 12×$26` contains the type `$26` sequence pointer **RAM `$0B006`**. Its bytes begin `00 5E 00 6C 00 6D 80 48...`; decompressing from **Disk `$8AF90`** with the original `$95 value countMinusOne` RLE reconstructs the first **64 bytes identically** to the saved RAM. The native renderer at RAM `$0BF80` applies `SUBQ.W #1,D1`, so script `$005E` draws **bitmap `$05D` (bird)**. This is a newly recovered animation source pointer, not arbitrary atlas adjacency.
+
+**Important corrections to older P18 interpretation:** type `$11` animation stream at RAM `$08164` / Disk `$880DA` begins image word `$0040`, so it draws bitmap `$03F` (purple actor). Type `$21` first script at RAM `$0B04E` / Disk `$8AFD8` begins `$0055` (bitmap `$054`). Its later `$005D` means **bitmap `$05C`**, *not* bird bitmap `$05D`. Type `$2B` script at RAM `$0AFFA` / Disk `$8AF84` starts `$005F` and displays bitmap `$05E`, also not the bird. References to `$5D` without a `script word`/`bitmap index` distinction are insufficient to infer transport attachment. The original 289-image directory remains zero-based and unchanged.
+
+**Composition not code verified:** actor `$11` and actor `$26` are separate entries in the native type table. We have not traced a parent/child reference linking them, their creation timing, or their relative pixel offsets. The editor's `+4px` *companion-only* Y shift is a transparent experimental overlay adjustable in the Entities panel, not a corrected native coordinate or animation state. The native actor creation and generator scheduler still require investigation. The real type `$21` default graphic is no longer replaced with a bird simply because its script includes word `$005D`.
+
+![Original actor frames and source conversions, plus explicitly experimental composite](images/v012_transport_source_and_composite.png)
+
+
+## v0.11 — `$8048` generator command disassembled (14 October 2026)
+
+The original 20-entry animation-command dispatcher maps control word `$8048` to **RAM `$0B62E` / Disk `$8B58E`**. The twelve opcode bytes are identical in the owner's savestate and disk: `42 6D 00 20 42 6D 00 1E 54 6D 00 22`. They decode as:
+
+```asm
+CLR.W  $0020(A5)      ; clear this actor's field +$20
+CLR.W  $001E(A5)      ; clear this actor's field +$1E
+ADDQ.W #2,$0022(A5)  ; advance the animation stream cursor
+```
+
+**Crucial consequence:** `$8048` is a state/counter reset, **not a literal delay opcode**. The two original generator image runs straddle this reset; a dwell on bitmap `$A1` inserted by the v0.10 editor was unsupported. Native script image `$A1` resolves to bitmap `$A0` after the `$8048` handler. The v0.11 editor holds bitmap `$A0` briefly *only as an illustrative viewing choice*; native duration/activation is not yet simulated. Negative control opcodes, timed scheduling, actor slot occupancy and conditions still need an executing 68000 interpreter trace to establish actual generator chronology.
+
+This trace was verified by testing both `Disk.1` and RAM from `Stage 1_1.uss`; `app/nzs-native-frame-resolver.js::validateGeneratorCommand` provides a reproducible source guard. See [source-derived generator comparison](images/v011_native_generator_cycle.png) and the current [Objects and Entities](03-game-objects-and-entities.md) section.
+
+
+## P19 — Original draw routine proves all native frame references are one-based (14 October 2026)
+
+The 68000 engine's original drawing entry contains these **exact bytes in both source files**:
+
+| Native address | Source offset | Bytes | Meaning |
+|---|---|---|---|
+| RAM `$0BF80` | Disk `$8BEE0` | `53 41` | **`SUBQ.W #1,D1`**; one-based script word → zero-based bitmap index |
+| RAM `$0BF82` | Disk `$8BEE2` | `4B FA 1C BE` | `LEA` using PC-relative displacement |
+| RAM `$0BF86` | Disk `$8BEE6` | `61 00 00 0C` | Branch into drawing routine at RAM `$0BF94` |
+| RAM `$0BF94` | Disk `$8BEF4` | `41 F9 00 02 2A A6` | Base of bitmap payload |
+| RAM `$0BF9A` | Disk `$8BEFA` | `43 F9 00 03 9A A6` | Base of 16-byte bitmap descriptors |
+
+The script interpreter and graphics directory **do not use the same indexing convention**. The P12/P13 physical image atlas remains exactly 289 zero-based frames `$000..$120`, and the P14 native animation streams contain one-based positive image words. The conversion happens at the *rendering call*, **not** by modifying the data, relocating images or subtracting 1 from high-bit animation control opcodes `$8000..$804C`. The `$0000` script entry must not wrap to image `$0FF`; its control/termination semantics require context. Native generator type `$03` explicitly demonstrates the difference: source `A6` resolves to bitmap `A5` (a generator), while bitmap `A6` independently depicts an enemy.
+
+This is a verified instruction-and-source match, but does NOT prove per-actor starting pose, facing, sprite screen hotspot, original animation timing or the completion of generator request chains. The `$1F` and `$20` table content follows the same one-based image references whenever supplied to this renderer. Earlier Wiki interpretations that label raw `$BD` script word as bitmap `$BD`, raw `$CA` as bitmap `$CA`, or raw `$5D` as bitmap `$5D` are superseded by this trace.
+
+![Source renderer indexing cross-check](images/p19_native_one_based_renderer.png)
+
+
+## P18 — State changes, generator chains and transport source references
+
+**Native animation state is not equivalent to orientation at level start.** The interpreter's control word `$8040` is dispatched by the original 20-entry jump table at RAM `$0B430` to RAM **`$0B610`**, source Disk **`$8B570`**. Bytes `46 2D 00 10` are `NOT.B $0010(A5)`; the following `54 6D 00 22` advances the actor's script index. This *toggles an actor state byte* (`+$10`), and many actor routines access that field. Establish the **consumer of this byte and its initial value** before labelling it left/right or claiming all enemies face right. The `$8044` command dispatches at RAM **`$0B61C`**, Disk **`$8B57C`**, and uses the following pair of words to write an actor field via indexed addressing. Both 68000 source windows byte-match the savestate. A command such as `$8044,$0030,$0001` configures an actor field; it is not itself a proof of first visible sprite.
+
+**Generator activation and repeat requests:** native scanner at RAM `$05FD2` (Disk `$85F49`) uses absolute differences against the descriptor's first two words. Those verified thresholds produce a symmetric rectangle for inspection. Descriptor stream Disk `$85C07..$85DB6` expands to 432 bytes at RAM `$05C90`. Every variant is parsable to source request triplets (`type`, two factory-consumed bytes) interleaved with `$FC/$FD/$FE/$FF`; several variants have multiple, sometimes mixed, requests. See the complete source-generated figure in [Entities](03-game-objects-and-entities.md) and `app/nzs-native-generators.js`. **The interpreter's control flow/loop conditions are not simulated**, so lexical order and `$FE` delays do not prove actual in-game spawn sequence or facing.
+
+**Flying transport native source chain:** original 68000 type table RAM `$058D2`, twelve bytes per entry, includes types `$21–$27`; the separately source-verified animation data for `$21,$22,$23,$25,$27` each contains image `$005D`. Native type `$11`'s first script contains `$0040`. These are *distinct actor script references*, not conclusive parent/child compositing. Native bitmap directory and frame offsets confirm the actual artwork at IDs `$03F,$040,$05D`. Further investigate pointers/child allocation and actual rendered state before asserting the rider is always attached to `$5D` or that `$25` is an arena trigger.
+
+**Ordinary warp hyperlink proof:** the existing P09 source decoder remains unchanged: table RAM `$04B02` / Disk `$84B14..$84B7F`, 20 rows, 12 configured. RAM `$0423A` installs a source/target into live warp state; RAM `$04C36..$04C42` copies destination stage and coordinates into restart state. P18 only supplies navigation for these verified links. It does **not** infer boss-area closures, extra invisible portals, rescued-kiwi transitions or live camera positions from empty rows.
+
+**Map dimensions:** each native 128-byte map header's big-endian `+$02`/`+$04` fields are width/height, while the following grid always occupies 4096 stored bytes. For 1-1 (Disk `$18C00`), bytes `30 31 00 40 00 0E` declare width 64 and height 14. The header declarations do not alone prove how many tile rows the game actually renders on the display. P18 retains these native values, including 4-4b's height 48, and flags the owner's 17-row observation for a camera trace rather than overwriting source.
+
+**Boss and bullet trace boundaries:** type `$02` appears at all five `_4` boss stages, while type `$25` has zero direct source placements. This excludes only *direct placement*, not dynamic creation, script-generated actors or an unrelated `$25` marker. The type `$06` source assigns a secondary `$8C–$8F` animation; it does not authorise arbitrary projectile placement records. Source editing remains locked pending allocator/capacity and full code-controlled actor instantiation proof.
+
+![Generator descriptor evidence](images/p18_generator_native_requests.png)
+
+![Flying transport source image comparison](images/p18_transport_source_frames.png)
+
+---
+
+## P17 — Source animation words versus owner-verified display grouping
+
+**No original animation bytes have been changed.** Decoding `Disk.1` with the verified interpreter gives type `$00` first script image `$001`, type `$01/$02` first script image `$DA`, type `$03` first image `$A6`, type `$05` first `$79` and type `$20` first `$CA`. These are verifiable **script references**. They are not necessarily the artist's first sprite for a complete character or the static appearance of the placed entity. The owner has confirmed that `$D9` depicts the caged kiwi, `$DA` starts the rescue/end animation, `$C9` is an overlooked bonus-family image, `$A6` should not be used as the first image of the **reviewed** `$03` visual group (start at `$A7`), and type `$05` includes movement, firing and death. Source-script groups remain separate from reviewed image groups so future analysis can cross-check both without falsifying the original disk.
+
+Original masked bitmap records `$028` and `$029` are a visually coherent two-frame warp animation, with native dimensions **48×37** for both and directory hotspots **(-16,-18)**. The editor alternates these at original ordinary **outgoing** warp source locations, using the independently proven RLE table at Disk `$84B14..$84B7F`. This establishes source artwork and table coordinates but not the actual game runtime warp animation period or exact positioning relative to its trigger.
+
+Native proof relevant to this pass is reproducible in `tests/test-p17-display-frames.js`: the raw `$03` script still begins `$A6`, type `$01` still first references `$DA`, and type `$20` still first references `$CA` even though the review views start at `$A7`, `$D9`, `$C9` respectively. See [Game Objects and Entities](03-game-objects-and-entities.md) for the revised grouping diagram.
+
+## Native tile classification source and exact four-byte expansion
+
+The **entire original tile-classification stream** is now recovered *directly from `Disk.1`* at source **`$8CA5E..$8CFE3`** inclusive, using `$95 <value> <count-minus-one>` escape RLE. It expands to exactly **`$06F2` = 1,778 bytes** in native memory **RAM `$0CBA0..$0D291`**, with a **complete 1,778/1,778-byte identity match** against the supplied `Stage 1_1.uss` (RAM begins at USS file offset `$098C`). The next disk byte `$8CFE4` begins the first entity-list preface; no guessed padding or repack is permitted. Source `$8CA5E` immediately follows code ending `4E75` at `$8CA5C`. The original stage catalogue at RAM `$05E40` contains 20 × 16-byte stage records; the first longword points to the relevant native tile-class table. **The special 4-4b table at RAM `$0CFC2` must be inserted as a separate 21st editor stage** rather than indexed through the ordinary 20-stage catalogue.
+
+The original property-grid expander at **RAM `$0C83C` / Disk `$8C709`** takes the current **tile ID** from the level map and compares it with the word count determined by the native `$AAAA` terminator. If the tile ID is outside the classification table, it uses **entry 0** (fallback), *not* missing data or the tile sprite ID. It then rotates the 16-bit property word by four bits four times, writes four zero-extended nibble values as **four bytes** at offsets `0, 1, $80, $81` in a destination grid of stride `$80`. In logical spatial order:
+
+```text
+Native 16-bit tile word $ABCD      Destination 2×2 property bytes
+    nibble A | nibble B              $0A  |  $0B
+    nibble C | nibble D              $0C  |  $0D
+```
+
+These bytes are **numeric property codes (0..15)**, *not four 8-bit mask bitfields*. Do not automatically name `$0` empty, `$1` solid, `$F` spike etc. Their actual collision, destructibility, pass-through, damage and any special effects depend on downstream game-code consumers which remain to be traced. The editor's `TILE MASK` inspector shows **both the source big-endian 16-bit word and four expanded raw bytes**, with a fallback indication for source tile indices outside the active classification table. This is read-only and sourced exclusively from the loaded disk.
+
+**Complete stage table offsets in native RAM** (index 16 is the extra area):
+
+```text
+1-1 CBA4 | 1-2 CBC4 | 1-3 CBE8 | 1-4 CC22
+2-1 CC80 | 2-2 CC80 | 2-3 CC80 | 2-4 CC80
+3-1 CD22 | 3-2 CD90 | 3-3 CE24 | 3-4 CEBE
+4-1 CF30 | 4-2 CF30 | 4-3 CF30 | 4-4 CF98 | 4-4b CFC2
+5-1 D038 | 5-2 D0AA | 5-3 D198 | 5-4 D20C
+```
+
+Counts for each table in that exact order: **13, 15, 26, 44, 72, 72, 72, 72, 52, 71, 74, 50, 49, 49, 49, 20, 56, 54, 116, 55, 66**. Every terminator was validated during source decoding. Tests: `tests/test-p16-original-source.js` (compare all source bytes to RAM, 21 tables, 5,376 tile lookups). See [original property/graphics comparison](images/p16_original_tile_property_bytes.png).
+
+## Source-matched generator descriptor stream and first spawned actor request
+
+The original generator descriptor and script block decompresses from **Disk `$85C07..$85DB6`**, `$95` RLE, to **`$01B0` = 432 bytes at RAM `$05C90..$05E3F`**. This source exactly matches the **432 bytes** in the savestate; `$85DB7` begins the separate 20-stage catalogue. The native table at RAM `$05C90` is `u16 MAX_OFFSET=$0026` followed by **19 signed relative 16-bit descriptor offsets**, relative to each offset word's own address. For each variant `v`:
+
+```text
+entryRAM = $05C92 + 2*v
+rel = int16BE(RAM[entryRAM])
+descriptorRAM = entryRAM + rel
+activationX = uint16BE(descriptorRAM+0)
+activationY = uint16BE(descriptorRAM+2)
+assert RAM[descriptorRAM+4] == $FC
+firstActorRequest = RAM[descriptorRAM+5]
+```
+
+The `$FC` byte changes control state, and its subsequent **nonnegative actor-request byte** is handled by the scheduler's existing common actor factory (RAM `$05872`). Original first request tokens for **variants `$00..$12`** are respectively **`$0A,$11,$17,$0C,$16,$0D,$04,$06,$14,$0B,$08,$13,$12,$15,$0E,$0F,$10,$08,$17`**. Variant `$12` aliases the same descriptor source as `$02` and is unused by the 298 original generators. **All 298 original `$03` placement variant values resolve successfully**. This identifies a native **candidate child actor type**, but the creator also consumes actor-specific data from the script; a generator can spawn later types and movement/appearance is dynamic. This does *not* prove a particular child pose exists exactly at the fixed door coordinate. The editor renders candidate original child graphics at the generator anchor with reduced opacity, a dedicated toggle, and clear provisional labels, while permitting per-instance pose review. This is a **display projection only**; game actor slots or Disk.1 are not changed.
+
+See the [original artwork projected at 2-2 source entities](images/p16_source_linked_map_art_2_2.png) (generator candidates labelled `Gxx`) and [direct actor previews on 1-1](images/p16_source_linked_map_art_1_1.png). The thumbnails themselves are decoded from the original image source `$A099A`, using original native descriptor hotspots at `$B42CF`.
+
+
+## Source-matched original animation command interpreter (P14, 14 October 2026)
+
+The native interpreter starts at **RAM `$0B3F0` / Disk `$8B358`**. After fetching a big-endian sequence word from the actor's script pointer (`+$14(A5)`) using its byte offset (`+$22(A5)`), it clears the high-bit flag in register D1 and dispatches **20 distinct command opcodes** by jumping through the 20 × 4-byte BRA.W table **RAM `$0B430..$0B47F` / original Disk `$8B398..$8B3E7`**. All **80 original source bytes** of that jump table and the interpreter's first 120 bytes match the supplied `Stage 1_1.uss` RAM. A normal positive image ID is stored in actor field **`+$12(A5)`** at RAM `$0B480`. A command is **not** an image even if a later parameter happens to be below image count 289.
+
+For **read-only sequential decoding**, the command operand lengths, counted in additional 16-bit words after the opcode, are:
+
+| Extra words | Commands | Runtime detail / limitation |
+|---:|---|---|
+| 0 | `$8000,$8024,$803C,$8040,$8048` | `$8000` resets the sequence byte cursor to zero; others update existing actor state. |
+| 1 | `$8004,$8008,$800C,$8010,$8014,$8018,$8020,$8028,$802C,$8030,$8034,$8038` | Consume another word for coordinates, delay, condition or other control; `$802C–$8038` may select a path dynamically. |
+| 2 | `$801C,$8044,$804C` | Consume two more words. `$801C` replaces a script pointer; `$804C` invokes a native callback; do not follow either blindly. |
+
+**Source/RAM verification:** **39 of the 46** native actor-type animation pointers can be mapped to original Disk.1 source streams. For each, the first **64 decompressed bytes** match exactly the corresponding loaded sequence in the supplied `Stage 1_1.uss`, with the pointer read directly from the **46 × 12-byte RAM actor descriptor table** at `$058D2` (sequence pointer at row `+4`). The **seven unresolved source pointers are types `$08,$1B,$1C,$1D,$1E,$24,$26`**; they may lie at starts obscured by RLE boundaries or require other loader handling, and P14 does not classify them as source-verified animation groups. The interpreter's first 120 bytes and **all 80 bytes of the 20-command dispatch table** also match the original disk byte-for-byte. Reproduction: `tests/verify_native_animation_trace_p14.py`, which reads **both** originals and checks the address mapping from the shipped JS source. This verifies source bytes and command dispatch but **does not** prove the first linear segment covers all runtime branches.
+
+The browser decoder in `app/nzs-animation-catalogue.js` expands the **native `$95 value count-minus-one`** RLE at source-matched animation addresses, distinguishes frame IDs from commands/operands, and **stops at the first reset, branch or ambiguous word**. This is deliberately the **first linear segment**, *not* a complete engine simulator. Source addresses are reference metadata, not bundled scene content, bitmap pixels or cached animation IDs.
+
+| Source actor sequence | Disk source address | Native image IDs in first linear segment (unique, original order) | Segment termination |
+|---|---:|---|---|
+| Direct `$04` | `$8804E` | `$06F,$070,$071,$072,$073` | `$8000` reset |
+| Direct `$05` | `$88D50` | `$079,$07A,$07B,$07C,$07D` | `$8000` reset |
+| Direct `$06` | `$882A2` | `$082,$083,$084` | `$8000` reset |
+| Direct `$0E` | `$88236` | `$038,$039,$03A` | `$8000` reset |
+| Collectibles `$1F` | `$874CE` | First 17 words: `$B0,$B1,$B2,$B3,$B4,$B5,$B6,$B7,$BD,$B9,$BA,$BF,$BC,$B8,$BB,$C0,$BE`; later script entries and other frames exist | First reset follows two additional image-like words; source data need branch-aware treatment |
+| Letter bonuses `$20` | `$87518` | `$CA,$CB,$CC,$CD,$CE,$CF` | `$8000` reset |
+
+**P15 refinement:** IDs `$07E–$081` do not occur in the **first** `$05` script segment; however, the source-matched *full bounded stream* **does reference** them. This is **not** evidence that all those images belong to the same visual creature. `$81` is the owner-identified leading frame for type `$06` (see P15 full stream trace below). The native $1F item table is also **non-sequential**: `$BD` is **table slot 8**, not `$B0 + 13`. This is evidence for binary image-table order, *not* confirmed per-placement item selection.
+
+![Original source animation frames recovered from Disk.1 for direct types $04, $05 and $06](images/p14_native_first_script_segments.png)
+![Source $1F item-slot order from the original disk, including $BD at slot 8](images/p14_collectible_slot_table_BD.png)
+
+## Actor `$04/$05/$06` full native source envelopes and image `$8D` — P15
+
+The owner recognised three leading frames not found in the **first straight-line segment** of their actor scripts: type `$04` begins with image **`$6E`**, type `$05` with **`$78`**, and type `$06` with **`$81`**. These leading bitmaps exist in the original source sprite library. The *identification of them as initial/standing poses is based on the owner's visual observation*, not yet on a native code write that selects these three particular frame IDs. The earlier P14 first-segment results remain byte-accurate, but the editor must not omit the owner-identified first pose from its creature galleries.
+
+Native memory provides hard boundaries between these three scripts and adjacent code or a separate table. Unlike walking only the first segment, the P15 `decodeBoundedType()` reader decodes **all raw image references from these finite source bytes**, using the same verified 20-command operand lengths; it does **not** execute conditional branches, perform sprite state simulation or equate all references to one species:
+
+| Type | Script RAM address | Matching Disk source | Source-data end RAM (exclusive) | Total script bytes | Distinct nonzero image IDs referenced within envelope |
+|---|---:|---:|---:|---:|---|
+| `$04` | `$080D8` | `$8804E` | `$08120` (next script) | `$48` | `$6F,$70,$71,$72,$73,$74,$75` |
+| `$05` | `$08DD8` | `$88D50` | `$08E2C` (native code) | `$54` | `$79,$7A,$7B,$7C,$7D,$7E,$7F,$80,$81` |
+| `$06` | `$0832A` | `$882A2` | `$08398` (native code) | `$6E` | `$82,$83,$84,$85,$86,$87,$88,$89,$8A,$8B,$8C,$8D,$8E,$8F` |
+
+**A bounded script is not a species atlas.** In type `$05`, graphics `$7E–$80` are not demonstrated to be the same creature as `$78–$7D`, and `$81` is identified by the owner as the initial image of type `$06`. Similarly, the `$04` graphics `$75–$77` are potentially associated with a separate fired weapon (only `$75` is found in the source-bounded `$04` stream). P15 intentionally separates owner-proposed action/art families from native script references and exposes both for inspection. A literal `$0000` that appears after a reset/branch in a bounded region is treated as *ambiguous control/data*, **not** automatically shown as image zero/Tiki.
+
+### Source-backed answer to image `$8D` usage
+
+This is not just a nearby sprite-directory index or an unqualified data scan. The native actor `$06` behaviour pointer resolves to **RAM `$087F2`**, whose code eventually prepares a secondary **`A4`** object context. The following source-matched words explicitly install a callback and an animation pointer in that secondary object:
+
+```asm
+; Both original physical Disk.1 and owner savestate contain the same bytes:
+; RAM $08958 / Disk $888D0: 297C 0000 8986 0018
+MOVE.L #$00008986,$0018(A4)    ; callback/routine pointer
+; RAM $08960 / Disk $888D8: 297C 0000 838E 0014
+MOVE.L #$0000838E,$0014(A4)    ; secondary animation stream pointer
+
+; RAM $0838E / Disk $88306, original source 16-bit animation words:
+DC.W $008C,$008D,$008E,$008F,$8000
+```
+
+Image `$8D` is a **23×10**, hotspot **`(-12,-2)`** original indexed image (bitmap source Disk `$A099A` RLE and directory source `$B42CF`); it is visually a small red/orange curved shape. Its occurrence in the code-backed secondary animation stream means it should **not be labelled unused artwork**, and it is **not in the `$1F` 17-slot item table or the `$20` six bonus-letter IDs**. A separate stage object of type `$8D` is not implied: `$8D` is an *image identifier*, whereas stage records use a different one-byte *actor type*. Original type `$06` does occur on 1-1 (four times) and 15 times overall. Whether this path is exercised in stock gameplay, when it activates, what the shape represents exactly and where it appears are **still untested**. This is a static source-code association, not a recorded live Amiga occurrence.
+
+![Original frame/animation artwork, including the three preceding first poses](images/p15_native_actor_leading_images.png)
+![Image $8D native sequence, source opcodes and hotspot](images/p15_image_8d_native_source.png)
+
+**Reproduce:** `tests/test-native-images-p15.js` reads the 289 images and three bounded scripts from `Disk.1`, tests 15 `$06` records and their four 1-1 coordinates, verifies no mutation. `tests/verify_p15_native_source.py` checks the two code writes plus stream bytes byte-for-byte against *both* original `Disk.1` and `Stage 1_1.uss`. `tests/make_p15_wiki_figures.py` regenerates the three Wiki figures directly from `Disk.1`. No cached sprites are shipped as editor content.
+
+## Native source sprite graphics — original Disk.1 decoder (13 October 2026)
+
+**P13 supersedes P12's RAM-only graphics limitation.** The *complete 289-image stock sprite library* is now regenerated directly from the physical `Disk.1` bytes; the savestate is no longer an application input. Source compressed bitmap stream starts **Disk `$A099A`**, decodes to exactly **`$17000` = 94,208 bytes**, and consumes disk bytes through **`$B42CE`** inclusive. Source **16-byte-per-image directory** begins at **Disk `$B42CF`** and decodes at least 290 rows, with a zero terminator after 289 frames. The **same RLE grammar** applies to both blocks: an ordinary byte is literal; `$95 <value> <count-minus-one>` expands `count+1` copies of `value`. These blocks are separate from the 16 compressed background-tile banks.
+
+### Exact original source layout and runtime transformation
+
+Source image record: `u16 BE widthInWords, u16 BE height, 5×widthInWords×2×height bytes`. Source **body order** is `row → 16-pixel word → plane 0 mask, plane 1 colour bit 0, plane 2 bit 1, plane 3 bit 2, plane 4 bit 3` (five sequential **big-endian words** for each 16-pixel word, then next word or row). An image's full width is taken from the 16-byte directory, not inferred as a full multiple of 16. Source directory entry `[u32 BE poolOffset, s16 BE dx, s16 BE dy, u16 BE width, u16 BE height, u32 BE zero]`. On loading, the game transforms row/word-major source graphics into five contiguous **plane-major** bitmap bands in RAM; the last four descriptor bytes in RAM become a repeat of signed dx/dy, whereas the original source has all four zero. This explains why the P12 5-plane-major *RAM* decoder cannot be used directly on the compressed disk record without this transformation.
+
+```text
+sourceImage, imageNext = expand_escape95(Disk.1, $A099A, $17000)
+assert imageNext == $B42CF
+sourceDirectory, ... = expand_escape95(Disk.1, $B42CF, 290*16)
+for id in 0..288:
+    dir = sourceDirectory[id*16 : id*16+16]
+    offset, dx, dy, width, height = BE_fields(dir)
+    words = ceil(width/16)
+    assert sourceImage[offset:offset+4] == BE16(words) + BE16(height)
+    for y in 0..height-1, x in 0..width-1:
+        band0bit = bit(sourceImage[offset+4 + y*words*10 + (x//16)*10 + 0*2 + ((x%16)//8)])
+        colour_bit_p = bit(sourceImage[offset+4 + y*words*10 + (x//16)*10 + p*2 + ((x%16)//8)])
+        alpha = 255 if band0bit else 0
+        colour_index = colour_bit_1 + 2*colour_bit_2 + 4*colour_bit_3 + 8*colour_bit_4
+```
+
+The source's **final directory row** after the 289 records is zero. Frame `$00` dimensions `16×22`, hotspot `(-7,-22)`, pool offset `$0000`; frame `$BD` is **18×16** (no assumption that images are all 16×16); frame `$120` is `39×24`. Both source and savestate give **289/289 matching descriptor entries for their first 12 bytes**. Raw bitmap/source vs saved RAM matches on **288/289 frames** after interleave transformation. **Frame `$024` alone has a runtime-edited mask** in the savestate (rows 1–5 have `FF FF FF FF FC 00` where the source uses shape-conforming mask bytes); the editor faithfully renders *Disk.1*, not this runtime-modified state. Do not silently patch the original source mask to match the savestate. Reproducer: `tests/verify_disk_sprites_p13.py`; pure JS runtime decoder `app/nzs-sprite-disk.js`; Node regression `tests/test-disk-only-p13.js`.
+
+**Pixels, hotspot coordinates and dimensions are now directly source-derived, not shipped PNGs.** Native palette is re-decoded from the opened disk's first native scenery graphics bank. The existing 16 source colours match the earlier Amiga colour registers for the captured state, but dynamic gameplay copper/palette changes remain an independent visual verification task. The original 68000 loader's precise instruction-by-instruction trace and a safe *re-encoder* remain open; source addressing and read-only decoder are already independently proved.
+
+### Correct catalogue coverage and interpretation
+
+The editor now defaults to **All 289 original image IDs** and groups them by evidence rather than incorrectly implying that a single contiguous ID span defines one enemy species. Actor/factory type `$05` explicitly references `$79..$81` across several animation branches: `$79..$7C` are an initial set, while `$7D..$81` are listed separately as additional references with **identity not asserted**. Type `$1F` and `$20` are **collectibles** in UI, not creature actor categories. The `$1F` stream at Disk `$874CE` includes `$B0..$C9` before the type `$20` family begins at `$CA`, including less common `$BD` and previously excluded `$BE..$C9`. Type `$20` references six `$CA..$CF` tokens; parameter→frame mapping is a **viewer hypothesis**, not an accepted write/identity rule. Generator `$03` does not itself carry an invented single enemy sprite: its child identity requires full script argument interpretation.
+
+![Complete source-derived frame catalogue, first hundred](images/p13_original_disk_frames_000-099.png)
+![Source-derived frames 100–199](images/p13_original_disk_frames_100-199.png)
+![Source-derived frames 200–288](images/p13_original_disk_frames_200-288.png)
+![Expanded native collectible catalogue, including B–C family $BD](images/p13_collectibles_extended_B0_C9.png)
+![Script-related type 05 images, grouped separately without assuming one species](images/p13_type05_two_groups.png)
+
 
 ## Moving-graphics pipeline — verified original RAM renderer and image catalogue (13 October 2026)
 
-**Resolved:** the authentic Amiga game-frame data format, indexed image directory, sprite dimensions, signed drawing hotspots, bitmap mask, four colour planes and actor-sequence-to-image families. This supersedes the older P04/P10 graphics-probe warnings *for the specific native descriptor-based extraction described here*. **Not yet resolved:** the original *packed `Disk.1` → RAM* bitmap and image-directory loader/decompression. The extracted art is directly from the owner's original `Stage 1_1.uss` live RAM, not a fabricated image and not yet an independent disk-only sprite decoder. The relevant original **68000 reader instructions are byte-identical to `Disk.1`**.
+**Resolved:** the authentic Amiga game-frame data format, indexed image directory, sprite dimensions, signed drawing hotspots, bitmap mask, four colour planes and actor-sequence-to-image families. This supersedes the older P04/P10 graphics-probe warnings *for the specific native descriptor-based extraction described here*. **Now resolved P13:** original compressed bitmap/directory source and disk-to-image layout, documented above. The original *decoder routine implementation*, editable compression and runtime authoring remain open. P12 art was extracted from the owner's original `Stage 1_1.uss` live RAM, not fabricated; P13 validates and reproduces it independently from Disk.1 and independently cross-checked against a new original disk-only sprite decoder. The relevant original **68000 reader instructions are byte-identical to `Disk.1`**.
 
 ### Actor animation reader → image identifier
 
 `RAM $0B3F0` = `Disk.1 $8B358` (32-byte source match). The native interpreter starts with `20 6D 00 14` (`MOVEA.L $14(A5),A0`), fetches a stream position `30 2D 00 22` (`MOVE.W $22(A5),D0`), tests indexed stream word `4A 70 00 00`, and then reads the frame/control word (including `32 30 00 00` at RAM `$0B418`). `08 81 00 0F` branches for high-bit control words. Ordinary non-control image indices are written via `3B 41 00 12` (`MOVE.W D1,$12(A5)`) at **RAM `$0B480` / Disk `$8B3E8`**. The native error text `ANIM ERROR` is visible in the same saved code region at `$0B4E0`. Do **not** confuse this with the separate `$8AB32` movement-vector/countdown script reader.
 
-Known actor-family stream entries, independently source-matched with Disk: `$04` RAM `$080D8` / Disk `$8804E` refers to images `$6F..`; `$05` `$08DD8` / `$88D50` refers to `$79..`; `$06` `$0832A` / `$882A2` refers to `$82..`; direct `$1F` `$07558` / `$874CE` refers to `$B0–$BD`; direct `$20` `$075A6` / `$87518` refers to `$CA–$CF`. Original player/Tiki sequence references include image `$00` and associated player images.
+Known actor-family stream entries, independently source-matched with Disk: `$04` RAM `$080D8` / Disk `$8804E` refers to images `$6F..`; `$05` `$08DD8` / `$88D50` refers to `$79..`; `$06` `$0832A` / `$882A2` refers to `$82..`; direct `$1F` `$07558` / `$874CE` refers to `$B0–$C9`; direct `$20` `$075A6` / `$87518` refers to `$CA–$CF`. Original player/Tiki sequence references include image `$00` and associated player images.
 
 ### Image directory → native BOB bitmap address
 
@@ -56,7 +279,7 @@ Palette used for verified stock preview is the 16 native bank words `0000 0307 0
 
 ![Type $20 letter/bonus graphics, six frames $CA–$CF](images/p12_letter_bonus_20.png)
 
-**Remaining native loader investigation:** trace source loaders that populate RAM `$022AA6` bitmap store and `$039AA6` image directory. There is no proven one-to-one Disk bitmap address yet; do **not** present these PNGs as independently reconstructed from compressed `Disk.1` bytes, enable sprite writes, or assume a per-map palette applies to arbitrary replacement images. Confirm renderer hotspot/BOB placement with actual moving gameplay and note that the owner now thinks the existing v0.3 entity placement visually appears correct; do not impose guessed ±16-pixel shifts.
+**Remaining loader investigation:** precise 68000 code path that transforms the now-identified compressed source to runtime RAM and a size-safe recompression/repointing contract. P13 source-decoded images have independently validated disk addresses, but enabling sprite writes remains unsafe. Confirm renderer hotspot/BOB placement with actual moving gameplay and note that the owner now thinks the existing v0.3 entity placement visually appears correct; do not impose guessed ±16-pixel shifts.
 
 
 **New primary discovery:** a `20 × 8` stage-transition table at loaded RAM `$04B02`, original compressed disk stream `$84B14..$84B7F`, is processed by distinct **setup**, **activation**, and **stage-commit** routines. Original `Disk.1` and the provided `Stage 1_1.uss` saved 68000 code/data were independently byte-matched. See `research/P09_trace_warps.py`, `P09_verified_findings.json`, and `P09_verification_run.txt` for fully repeatable assertions. The old “warp records not found” notes below this P09 section are **historical only**.
@@ -496,7 +719,7 @@ The source-backed type `$03` descriptors begin with activation thresholds follow
 
 ### Graphics uncertainty — why not repeat the earlier misleading sheets
 
-**Historical P10 state, now superseded by the first section of this page:** P10 could not yet map image indices to bitmap addresses, so it tried arbitrary `$51030` 16×16 memory probes. Those striped/provisional PNGs remain rejected and must never be used as art. **P12 subsequently traced the native bitmap image directory `$039AA6` and pool `$022AA6`, recovering 289 authentic frames**. Original packed disk source remains unresolved, not the runtime image index lookup.
+**Historical P10 state, now superseded by the first section of this page:** P10 could not yet map image indices to bitmap addresses, so it tried arbitrary `$51030` 16×16 memory probes. Those striped/provisional PNGs remain rejected and must never be used as art. **P12 subsequently traced the native bitmap image directory `$039AA6` and pool `$022AA6`, recovering 289 authentic frames**. Original packed disk source was then unresolved; P13 located `$A099A` and `$B42CF` and independently decoded the same 289 frames.
 
 **Acceptance required to call a sprite confirmed:** trace the code consuming a sequence index, identify per-frame width/height/mask/plane organisation and palette selection, reproduce a recognisable image from source Disk bytes, and compare at least one frame with a live Amiga in-game capture. Do not use a guessed fixed 128-byte stride as an exporter.
 
@@ -558,7 +781,7 @@ Disk $8AB50  4E 75                RTS
 
 The **proven data contract for this routine** is `[counter, X increment, Y increment]` for non-negative first words, with a separate high-bit/negative path. The exact timing/scaling of the two increments is not yet fully explained, but their consumer *adds the stored words to X/Y context positions*; consequently `$30(A5)` here cannot be a graphical frame ID. This discovery **invalidates a prior provisional P11 'frame identifier at +$30' interpretation**. It also means that earlier P10 notation calling `$B0..` and `$CA..` *sprite frames* was not independently proved; those were **raw positive control words** in the sequences. Directly associating them with graphics would be unjustified without a separate renderer consumer. The distinct native actor-sequence anchors `$04` Disk `$8804E`, `$05` `$88D50`, `$06` `$882A2`, `$1F` `$874CE`, `$20` `$87518` remain byte-verified; an execution link between those actor sequences and *this* movement routine is still to be proven, rather than assumed from common-looking words.
 
-**P11 historical conclusion — superseded by P12 above.** The original image index/bitmap directory, dimensions, mask, and four colour planes are now verified and 289 loaded native stock graphics have been extracted, including recognisable Tiki, creatures and items. **Still open:** source packed `Disk.1` → the loaded bitmap/directory RAM, dynamic palette and exact in-game poses/hotspots. Do not mistake this obsolete P11 observation for the current graphics status.
+**P11 historical conclusion — superseded by P12 above.** The original image index/bitmap directory, dimensions, mask, and four colour planes are now verified and 289 loaded native stock graphics have been extracted, including recognisable Tiki, creatures and items. **Historically open at P11, subsequently narrowed by P13:** disk source is now identified; exact 68000 loader implementation, dynamic palette and per-instance poses/hotspots remain open. Do not mistake this obsolete P11 observation for the current graphics status.
 
 ![Native countdown, signed position increments and separate high-bit path: code-backed, not sprite art](images/p11_native_movement_code_trace.png)
 

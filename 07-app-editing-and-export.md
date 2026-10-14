@@ -1,15 +1,126 @@
-# P09 — Transition authoring constraints and future editor integration
+# App Editing and Export — supported operations and safety contract
 
-## Original moving-art browser — implemented read-only (13 October 2026)
+## v0.12 — View-only transport companions (development build)
 
-P12 adds the authentic loaded-stock game art as a **gallery**, preserving P03 map editing and the P11 placement viewer. `app/nzs-sprite-data.js` contains **all 289 original image metadata records**, `app/assets/sprites/000.png` through `120.png` contain full RGBA masks and original indexed colours, and `app/nzs-sprites.js` populates a compact right-hand browser for Tiki, direct actors `$04/$05/$06`, pickup families `$1F/$20`, or all frames. Click a thumbnail to inspect its original image index, width/height, hotspot and exact loaded **RAM** pointers. These are genuine source-matched **runtime sprites**, not external placeholder art. The full deterministic source is `tests/extract_native_sprites_p12.py`, requiring both original supplied binaries.
+**Changed-file package only.** Full replacements `app/nzs-animation-catalogue.js`, `app/nzs-sprites.js`; all unmodified P03–v0.11 support files are retained locally. Original `Disk.1` remains required at load. No embedded sprite, tile, level, companion bitmap or warp contents. All 289 images are still decompressed from the file the user opens.
 
-Left-hand **Native art previews** is independent of existing entity marker switches and **off by default**. When enabled after loading `Disk.1`, it renders representative sprites for `$04/$05/$06/$1F/$20` only; it is **not** a per-record game-validated pose/variant renderer. Unclassified `$03` generators remain semantic markers. No image, entity, animation sequence, tile-bank encoding, or disk byte is changed by this layer. The previous P11.1 world-fold navigator remains active, including five owner-specified world titles.
+**Entity workspace:** `Show candidate flying transports` displays a separate bird image (`$05D`) behind the type `$11` purple rider (`$03F` initially). This uses independently code-linked animation sources, **not** a code-verified attachment between those actor types. It applies both to existing direct `$11` placements and, when `Generator enemies` is `Cycle requests` or `Selected request`, generator child requests for `$11`. The generator's own animated door remains visible. Generator request buttons show native preceding `$FE` bytes where supplied, **without inventing milliseconds or exact activation order**. The native type `$21` graphic is no longer overwritten with the bird: that behaviour was erroneous in P18.
 
-**Output safety:** unmodified Disk.1 export still compares byte-for-byte; edited export still writes only known map slices; no sprite writer or graphic repacker. The **remaining source blocker** is original compressed Disk graphic source → loaded RAM `$022AA6` / `$039AA6`; it prevents faithful `Disk.1` graphic replacement or a different-edition Disk art import. The gallery explicitly represents the verified stock snapshot, not graphics automatically sourced from whatever disk is opened. Next prove source loader and handle writer/relocator only after native Amiga tests. The owner now considers v0.3 entity placement visually correct; no speculative permanent X/Y correction is introduced.
+Use **Companion Y** in Entity mode to alter experimental separation; default is `+4px` on the companion layer only. The user's actual record X/Y, markers, avatar, map export and native per-bitmap offsets remain unchanged. Select any image in the catalogue and choose **Add companion art** to test it beneath the selected direct actor or one *specific* generator request. **Clear companion** removes that individual review choice. **Export review JSON** includes the optional `companionFrames[]`, chosen request index and `companionYOffset`, explicitly marked `pairingVerified:false` and `NOT_GAME_DATA:true`. These observational previews are not imported back into native entity records and are not game-playable edits.
 
-Tests: `node tests/test-sprites-p12.js` verifies 289 metadata/PNGs/family anchors; `node tests/test-entities-p11.js Disk.1` verifies the stock 599 actors, 12 ordinary warps, source immutability; and `node tests/test-world-navigation-p11.js` verifies five labels/21 levels. The sprite extractor independently checks both original SHA-256 hashes, three 32-byte Disk-to-RAM code matches, every bitmap header and planar bounds before rendering.
+**Confidence contract:** native `$11` frame `$03F` and type `$26` frame `$05D` each have Disk/savestate code evidence. The paired rendering, the 4px relative offset, concurrent presence at a generator, and timer/cycle speeds are *provisional*. Do not render this as a proven in-game parent/transport state in the normal Wiki or editor legend.
 
+![Transport bitmap source identities and layered preview example](images/v012_transport_source_and_composite.png)
+
+
+## v0.11 — Minimal replacement delivery and safe generator overlay
+
+**Release numbering:** P19 was **editor v0.10, not v1.0**. This pass is **v0.11** and is not a release. ZIPs from v0.11 onwards should contain **only changed complete files** (not merely code patches), retaining existing untouched modules in the user's installation. No separate merge/append Wiki pages.
+
+The left overlay switch `Generator enemies` now provides `Off` (default), `Cycle requests` and `Selected request`. The Entity inspector displays the generator's animated opening/closing artwork, actual native descriptor request buttons and controls to cycle or pin an enemy. The child preview uses the parent's map anchor and a subtle outline to distinguish it from real stock placements; representative child poses and fixed sample timing are provisional. **This is not an actor placement tool, factory simulation or source writer.** The generator's own original artwork remains distinct and animated even when child previews are disabled. The `$A0` hold is an editor illustration; the native `$8048` command has no hold operand (see [Game Code](04-game-code-and-runtime.md)).
+
+Tile mode retains the exact map-only exporter, four-nibble tile mask and original sprites from user-opened `Disk.1`. Neither source maps nor pre-rendered PNG art are bundled. Original editor state and native placements/warps/bitmap bytes remain untouched. Native write authorisation has **not** advanced.
+
+
+## P19 — Two editor modes, source-correct image lookup and generator previews (14 October 2026)
+
+**UI:** The right-hand tools panel is now mutually exclusive **Tiles** / **Entities**. Tiles retains the original P03 drawing tools, atlas, palette and four-byte native tile-property inspector. Entities contains native entity selection, IN/OUT warp hyperlinks, a compact image catalogue, original generator animation, optional child-request previews and a non-exportable per-instance image review. The remaining verbose native trace text is collapsed under **Frame evidence** or **Technical details** and is not required for normal operation. Entering Entity mode activates map inspection; returning to Tile mode exits inspection to allow paint/edit.
+
+**Source:** `app/nzs-native-frame-resolver.js` validates native Disk `$8BEE0` and maps original positive animation words to `word − 1` bitmap indexes. The 289-image catalogue is **never shifted**. `app/nzs-sprites.js` applies the lookup to actor script groups and direct-placement image-table candidates; generator type `$03` has its own animated door frame cycle from the source script `$86121`, rather than drawing its first generated enemy. Generated enemy previews are opt-in and do **not** establish exact chain order, pose, location or timing. Native generator request selection and candidate frames are visible in the right-hand Entities panel.
+
+**Position calibration:** source-record X/Y fields and original map markers remain fixed. A separate preview-only artwork X/Y nudge allows offsets from −8 to +8 pixels in 4px increments; default X is +4 and Y is 0 following the owner's report of sprites several pixels left. This is **a visual experiment, not a verified correction to game coordinates or blitter hotspot**. Warps animate every 190ms instead of 420ms, still an illustrative browser cadence.
+
+**Writes:** the original byte-preserving P03 **map-cell-only writer** is unchanged. No entity, actor, warp, graphics, palette, tile classification, generator script, projectile or boss-trigger data are writable/exportable. Instance imagery and child-request choices are previews/review JSON only. The editor displays no stock map/art until a user opens original Disk.1, and decodes graphics, generators and tile masks directly from that file. Do not bundle extracted sprite PNGs or maps as application content.
+
+**Acceptance tests:** `tests/test-p19-source.js` verifies exact Disk+RAM `SUBQ`, native graphic IDs, two generator script phases, image families, unchanged 599 placements, and preserved 289 bitmap records. `tests/browser_smoke_p19.py` tests actual sprites and mode interactions with a stand-in P03 shell; it is NOT a full installed editor/Amiga acceptance test.
+
+![Code-verified bitmap index table](images/p19_native_one_based_renderer.png)
+
+
+## P18 editor v0.9 (14 October 2026)
+
+The HTML5 editor continues to require the user's selected **original Disk.1** for every game asset: 21 map grids, native active-height headers, tiles, palettes, all 289 original moving images, actor lists, generator descriptors and warp rows. `app/data/stock-maps.js` contains *layout offsets only*, no stored map or raster content; Wiki images are evidence, not editor assets. Old P03 map-only export behaviour remains the only approved binary writer.
+
+**New entity inspector controls:** In **Inspect entities** mode, clicking a generator shows its original `$03` selector, separately verified X/Y proximity thresholds and **source-order candidate actor request types**. `Selected generator activation zone` draws the native |ΔX|/|ΔY| rectangle on the overlay. Repeated requests and `$FE` controls are visible, but the browser does not simulate the game scheduler or guarantee a child's initial facing, exact appearance or timing.
+
+**Clickable IN ↔ OUT warps:** under the right-hand entity inspector, the **Ordinary warps** section shows all ordinary outgoing and incoming links for the selected map. Choosing an incoming link jumps back to its outgoing source; choosing an outgoing link jumps to its destination. The map opens correctly even inside a folded World, scrolls towards the selected anchor and highlights that location. Selecting a warp marker (with Inspect entities) also offers both directions. This is the **12-link P09 ordinary table only**; no inferred extra boss/rescue links. Destination projection remains provisional.
+
+**Transport/rider candidates:** the native sprite browser groups original images `$3F`, `$40`, `$5D`. Source scripts for dynamic types `$21,$22,$23,$25,$27` reference `$5D`. **Superseded in v0.12:** P18 used a speculative toggle to substitute bird bitmap `$5D` for type `$21`, incorrectly conflating script word `$5D` with a bitmap index. The corrected viewer retains the actual $21 artwork and offers a separate, labelled composite test for type $11. The full 289 graphic catalogue remains available.
+
+**Experimental object/art placement:** the `Preview graphic on map` control now works on the **currently selected level** rather than forcibly switching to 1-1. Choose any indexed image—including a bullet or projectile graphic—then click a map position. This creates a browser-only ghost sprite that can be cleared; it is **not a native actor/shot/entity**, cannot receive AI or effects, and does not enter exported Disk.1. The existing per-instance review JSON is likewise observational only.
+
+**Map dimensions:** the inspector displays `64 × H native active tiles / 64 × 64 source cells`, read from header bytes in the opened disk. For 1-1 H=14. The user's observation of approximately 17 tiles remains an open game-rendering/camera question. Boss-stage type `$02` placements and dynamic actor type `$25` are not conflated.
+
+**Tiki correction:** the owner identifies **`$000` as standing Tiki**. v0.8 mistakenly substituted `$001`, which is merely the first image in the native initial animation stream. P18 includes `$000` at the start of Tiki's gallery and restores `$000` as the initial standing preview; this visual identification still requires initial-state code validation.
+
+**Do not modify:** `.1` original bytes, 599 contiguous entity placements, warp RLE/executable region, sprite art RLE, actor table pointers, map width/height headers or original animation streams. Undo/redo, map tile editing, tile mask display, standard world folding, 4-4b separation and existing unchanged export restrictions are retained. Only the explicitly proven map ranges can be exported. No alternate sidecar/loader patch has been implemented or tested.
+
+![Native linked warp routes](images/p18_warp_links.png)
+
+![Native dimensions evidence](images/p18_native_dimensions.png)
+
+**Files installed:** replace `app/index.html`, `app/nzs-entities.js`, `app/nzs-native-generators.js`, `app/nzs-sprites.js` and the relevant four canonical Wiki pages; update `AGENTS.md` and add these four `wiki/images/p18_*.png` references. Retain the unchanged P03/P13–P17 support files. Use the P18 source regression test with original Disk.1 and `Stage 1_1.uss`. The browser UI still requires owner acceptance; don't claim a tested live game result merely from source regression.
+
+---
+
+## Tile-property inspector and native generator-graphics previews
+
+When a **tile is selected** (from the tile palette, eyedropper, or right-clicking the map), a compact `TILE MASK` panel under `SELECTED TILE` shows (a) the **original 16-bit classification word**, (b) four expanded **property bytes** arranged top-left / top-right / bottom-left / bottom-right, and (c) the actual table-entry index or native **entry-zero fallback**. This changes when switching level, including alternate **4-4b**, which has its own table. The decoder `app/nzs-tile-properties.js` expands `$8CA5E..$8CFE3` from the *opened* Disk.1; no mask content is bundled. The 68000 game expands a tile property word to 2×2 nibble values, so these four bytes are **codes `$00..$0F`**, not four arbitrary-byte collision bitfields. The inspector deliberately **does not assign meaning** to codes; recognising solidity, passable surfaces, spikes or destructibility must be cross-checked against native consumers and gameplay. Selecting a tile does not modify its classification.
+
+The on-map artwork layer is enabled by default, and the `$03` generators (also visible by default) may now show **first requested child-actor previews** using `app/nzs-native-generators.js`. It unpacks the original 432-byte descriptor block from Disk `$85C07..$85DB6`, resolves all 19 `$FC` first actor-type requests, and links each original generator variant to a candidate first image in the original animation catalogue. Candidate generator images use lower opacity and native bitmap drawing offsets; the corresponding real child actors spawn and move dynamically in the actual game. Disabling `Preview generator children` returns to diagnostic placement markers. The white native-anchor crosses are **off by default**, available separately under `Show source anchor` for alignment investigation; default drawing favours original bitmap artwork rather than covering it with markers. `Inspect entities` then shows the original generator variant, candidate child type and original activation X/Y ranges, with source-linked browsable frames. There is **no new persistent game write**: pixel, entity, palette, tile-mask and generator editing/export remain unavailable. Source metadata needed to decode is stored in JS, but **no level images, object records or property masks are stored in the editor**.
+
+![Source-derived tile classification samples](images/p16_original_tile_property_bytes.png)
+
+
+## P13 application and write safety — Disk.1 is required
+
+The replacement `app/app.js` and `app/data/stock-maps.js` do **not** bundle source maps or baked tiles. Prior `stock-maps.js` had 21 base64 maps and `app/assets/tiles/` contained source-derived but **cached PNGs**; those are no longer used. No game map/tile/collectible artwork is visible before original `Disk.1` is opened. Once loaded, the 21 native maps, sixteen RLE scenery graphics banks, original palette and 289 masked sprite frames/16-byte directories are all generated in memory from **that exact disk**. `app/assets/sprites/` was P12 output and is obsolete; delete both cached asset folders and `app/nzs-sprite-data.js` after replacing files. The `wiki/images/` PNGs are evidence-only, not game content. The app remains usable from `file://` because no external fetch is used to get graphics.
+
+The original disk sprite source is `$A099A`, decoded to `$17000` bytes using `$95` RLE; the native directory begins `$B42CF`. The browser displays **all 289 images by default**, includes extended collectible `$1F` IDs `$B0..$C9` and letter bonuses `$CA..$CF`, and explicitly separates type `$05` early image references from other animated frames. The map overlay displays original sprite art for known direct source families instead of obscuring it with circular markers; unidentified sources still show markers; generators can additionally show source-linked provisional child artwork. The available representative poses are **not** verified as the exact runtime frame for every placed object.
+
+Image `$BD` may be previewed anywhere on 1-1 using **Preview on 1-1** in the browser followed by a map click. This is a **ghost overlay only** and never appears in the exported Disk.1. Its source list addition, behaviour, variant and any extra actor slot use have NOT been proved; packed native record modification remains locked. Do not describe a preview as an in-game collectible test. To make a real new pickup requires a safe relocation and Amiga acceptance path.
+
+**Exports:** complete `Disk.1` export remains exactly the imported image with **only changed 4096-byte map slices** overlaid. Identical maps mean byte-identical whole-disk output. Original sprite source, directory, placements, warp data, player data and all other bytes stay untouched. All additions and sprite graphic writes remain disabled. Proven source decoding alone does not authorise new encoders or overwriting original packed resource data.
+
+## P17 — reviewed source-linked sprites and two-frame warp preview
+
+After opening an original `Disk.1`, the right-side original-image selector groups artwork using revised v0.7 owner feedback: Tiki was temporarily mis-set to `$001` in P17; P18 restores standing `$000` and retains the first-source-script `$001`, static rescued-kiwi candidate at `$D9` (`$DA` belongs to the rescue sequence), bonus graphics `$C9..$CF`, a distinct *reviewed* `$03` visual family beginning `$A7`, and type `$05` available as the complete reviewed family `$78..$80`, plus separate movement `$78..$7C`, death/debris `$7D..$7E` and projectile `$7F..$80`. **RAW native script** groups still preserve the true original sequence, including type `$03`'s `$A6`, type `$01/$02`'s `$DA`, and type `$20`'s `$CA`. These are deliberately separate concepts; browse the reviewed group for artwork and RAW group for game code evidence.
+
+The left-panel **Animated warp artwork** toggle is on by default with *Original graphics on map*. It alternates native `$28/$29` images over outgoing ordinary warp source anchors at an **editor preview interval of 420 ms**. Neither the game's real warp animation speed nor the exact hotspot relative to the trigger is verified. The corresponding circular outgoing markers are hidden only while artwork is visible; turn art off to inspect data markers. Incoming transition markers persist. All artwork and placement coordinates are generated at run time from the selected Disk.1; there is no pre-rendered tile/sprite/level content and no change to the original 12 warp records.
+
+Visual family selection, warp animation and object pose review do **not** write actor data or modify map bytes. Export remains the same byte-preserving, **map-only** writer. Use the [P17 reviewed source graphic sheet](images/p17_corrected_sprite_families.png) for graphical identification and [Game Code and Runtime](04-game-code-and-runtime.md) for original script distinctions.
+
+## Native animation source browser and per-placement review (P14)
+
+The **only gameplay authoring operation** remains whole-disk **map-only** export. The P14 module `app/nzs-animation-catalogue.js` expands native `$95` script bytes from the selected Disk.1 at verified source addresses and classifies animation image IDs separately from `$8000..$804C` control words. It does not change anything on disk. The P14 sprite browser uses the resulting **first-linear-segment frame IDs**, rather than assuming each actor type owns a consecutive numbered image run. Frame grouping does not establish a creature species, a final playable pose, or spawn-generator child.
+
+With a disk opened: enable **Inspect entities**, click a native record, select any original image from the indexed/filtered gallery, and choose **Preview selected frame**. This changes only the browser's temporary preview for that **specific record**; it is keyed to its native stage, ordinal and Disk offset. **Restore candidate** drops that override; **Clear all reviews** clears the temporary collection. **Export review JSON** writes a plain JSON observation log (`NOT_GAME_DATA: true`) with the original record metadata and selected image index. The JSON is **not** an importable editor project or a game resource and does not modify the loaded disk or editable map. A selected entity is highlighted at the unshifted source coordinate, and original source artwork is overlaid using its signed native drawing hotspot. The artist/placement and animation phase still need native runtime confirmation.
+
+### Investigatory item `$BD` on 1-1
+
+Original type `$1F` image table at Disk `$874CE` gives **slot 8 = image `$BD`**, not the previously assumed numeric mapping `$B0 + slot`. Stock 1-1 has **no type `$1F` placement**, and no native item insertion or game export is enabled. The existing **Preview on 1-1** action renders the original Disk-derived bitmap as an explicitly temporary visual only. In-game tests require proving placement-to-slot interpretation and the packed-list relocation/replacement gate; a PNG preview is not a playable collectible. Neither the gallery nor the source script reader contains pre-rendered game sprites.
+
+## P15 source-linked animation families and `$8D` secondary object review
+
+The editor still reads every bitmap, map and actor record from the **opened `Disk.1`**, never from compiled-in sprite graphics, baked map tiles or saved gameplay data. In the original-image browser, the following are **two different evidence layers**:
+
+- **Owner-identified visual family** (first frames `$6E/$78/$81`; provisional standing/walking/firing/death/projectile subdivisions for type `$04`): helps navigate the complete original catalogue without implying adjacent sprite IDs must be one species.
+- **Native bounded script refs** for types `$04/$05/$06`: actual nonzero frame words, recovered from finite byte-length original script envelopes, including alternative segments beyond the first reset or branch. Branch execution and runtime frame selection are **not** simulated.
+
+**Image `$8D`:** select `$08D` in the full gallery or the **Type `$06` secondary object** category. The source-backed description now identifies the `MOVE.L #$0000838E,$0014(A4)` native instruction and its `$8C–$8F` image stream. **Locate 4 related `$06` placements on 1-1** opens 1-1 and highlights its four real parent actor records. The original `$8D` secondary graphic is **not automatically placed at their anchor**; it is a dynamic effect with an untraced spawn trigger. Optional manual **Preview selected frame** still does not change the native record or exported disk. Any experimental display of the effect must be explicitly labelled as a preview. The user-confirmed entity marker alignment is unchanged.
+
+**Script-derived references are not a general object catalogue.** The `$1F` 17-image lookup is an indexed sequence, not an established record associating every graphic with type, score and effect. `$20` has six native letter images and a numeric update path; values, hit effects and parameter mapping must still be recovered from code. `$8D` is **not** in either known collectible family.
+
+![Source-backed $8D child animation and sprite imagery](images/p15_image_8d_native_source.png)
+![Owner first-frame identity and later artwork grouping](images/p15_native_actor_leading_images.png)
+
+**Safety retained:** 289 original images remain available; no embedded images are added by P15, and only the existing 4096-byte map slices can be exported. Entity creation, sprite editing, dynamic-child code, scoring, collectibles and warps remain read-only pending verified encoders and Amiga validation.
+
+## Native transition authoring constraints and future editor integration
+
+## Historical P12 gallery — superseded by P13
+
+The original P12 gallery proved sprite decoding from saved RAM, but its bundled graphics and descriptor table were a temporary development solution. **P13 replaces these with live Disk.1 decoding.** P12's source-matched RAM renderer and validation evidence are still documented in Wiki 04; its PNGs and JavaScript descriptor cache are not production inputs.
 
 **Read-only analysis can now be implemented precisely; mutation remains disabled.** The P09 native stage-warp table has **20 × 8-byte logical records**, with **12 configured rows**. Disk storage is only **108 RLE-packed bytes**, directly adjoining original game executable. The game loads one row into a **10-byte active record** containing the extra gate/status byte; that extra state is runtime-only, *not* an editable row property. 4-4b requires its independent special-mode flag, object list and collision table, and is absent from the ordinary 20-row indexing.
 
@@ -88,7 +199,7 @@ The research manifest `research/entity_manifest_disk.json` now provides true 21-
 **P02 — 12 October 2026.** Three-column editor with Disk.1-native graphics previews/decoder.
 
 - **Load:** 901,120-byte disk with `DOS` signature, 21 raw map slices, 16 native graphics banks decoded from on-disk RLE into 16×16 four-bitplane tiles. See [Maps and Tiles](02-maps-and-tiles.md). Any unexpected graphics header/length rejects the load without partial state mutation.
-- **Preview without load:** cached maps and prebuilt tile atlases generated from the same verified supplied Disk.1; no dependence on the old `Tiles PNG.zip` files.
+- **Before load:** empty map and disabled editing/export. No cached map or tile atlas is supplied; the user must open Disk.1.
 - **Edit:** map tile IDs 0..255; 64×64 cell map, y=0 in storage at bottom. Unknown/out-of-bank references display diagnostic hatches but retain the original byte. Undo/Redo is per level.
 - **Export map:** exactly 4,096 bytes in original bottom-up byte order.
 - **Export Disk.1:** exact copy of imported image with changed map slices replaced; **no other bytes modified**. If the user changes nothing, output is byte-identical.

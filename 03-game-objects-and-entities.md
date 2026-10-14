@@ -1,19 +1,162 @@
-# P09 — Verified native level-transition table, trigger checks and 4-4b distinction (13 October 2026)
+# Game Objects and Entities — source placements and original graphics
+
+## v0.12 — Rider and separate transport: verified source references, optional composite (14 October 2026)
+
+The owner's observation that flying transports are missing is valid, but the earlier P18 preview confused **one-based script words** with **zero-based sprite images**. The source-backed first images are **type `$11` → script `$0040` → bitmap `$03F` (purple creature)** and **type `$26` (decimal 38) → script `$005E` → bitmap `$05D` (ostrich/bird)**. Type `$21` instead starts script `$0055` → bitmap `$054` and later contains `$005D` → **bitmap `$05C`**, a different image. Type `$2B` starts `$005F` → bitmap `$05E`, **not the ostrich**. All these bitmaps originate in the user's opened Disk.1.
+
+**New source reconstruction:** the previously unresolved actor type `$26` animation pointer RAM `$0B006` is now connected to **Disk `$8AF90`**. Native `$95` decompression from that source yields **64/64 identical bytes** in the user's `Stage 1_1.uss` RAM. This adds one code-verified first-segment source to the earlier 39/46 set (**now 40/46**). The bird bitmap `$05D` is therefore a game-referenced frame. Actor `$26` has *no direct level-start placements*; this does not establish whether the original game creates it dynamically, or its parent.
+
+Original generator request buttons also show a preceding `$FE` argument (for example, 25 in variant `$06`), where present. Its unit and whether that request executes are still unverified. The original type `$11` has **four direct placements** and is also requested by **53 stock generators** (native selector `$01`). This makes the rider a useful live review case. **There is no established retail link proving `$11` and `$26` are simultaneously attached.** A visually paired bird/rider, its `+4px` review offset, and its spawn position remain hypotheses. New v0.12 editor options render the real rider and bird as **two separate layers** and support a manually selected companion image for either a direct placement or an individual generator request. A manual pairing can be cleared and exported as **review JSON only**, never into Disk.1. Generator opening/closing, and optional child-request cycles, are preserved from v0.11.
+
+![Native rider/transport actor source, one-based conversion and clearly experimental pairing](images/v012_transport_source_and_composite.png)
+
+![Complete nearby original graphics for visual classification](images/v012_transport_nearby_native_frames.png)
+
+
+## v0.11 — Generator native image timing and child review (14 October 2026)
+
+**Corrected preview, original source preserved:** The true type `$03` script at RAM `$061A8` / Disk `$86121` is `$A6,$A6,$A5,$A4,$A3,$A2,$8048,$A1,$A1,$A2,$A3,$A4,$A5,$A6,$8048`, and the one-based renderer maps these to bitmaps `$A5,$A5,$A4,$A3,$A2,$A1` followed by `$A0,$A0,$A1,$A2,$A3,$A4,$A5`. The native `$8048` handler does **not** request a pause: it clears two actor counters and advances the script cursor. The artificial v0.10 dwell on bitmap `$A1` was editor behaviour, **not native gameplay**. The v0.11 preview progresses to bitmap `$A0` and, for visual clarity, places its *illustrative* dwell there. Neither the dwell duration nor retail open/close trigger has been established.
+
+**Generated enemy overlay:** When enabled, an independent layer at each generator source anchor previews children from the source descriptor's **lexical actor-request list**. A new selector provides `Off`, `Cycle requests` and `Selected request` modes; the right-side generator review lists the same native request tokens and lets the user pin one. Variant `$06` is particularly useful: its original request types in source order are **`$04,$04,$05,$06`**. The child cycles through *first-segment native candidate frames*, drawn over the door at the parent source anchor without inventing a `+18px` spawn offset. It is **not proof** that the game emits those requests on a periodic timer, spawns the child at that pixel coordinate, or gives it that precise pose. No original bytes are changed. The original generator animation stays independently visible.
+
+![Original Disk.1 native generator timeline and variant $06 requests](images/v011_native_generator_cycle.png)
+
+
+## P19 — Native one-based frame identity; generator child is not generator artwork (14 October 2026)
+
+**Retail-code verified:** animation stream image numbers are one-based. The original graphics dispatch subtracts 1 at RAM `$0BF80` (Disk `$8BEE0`) before looking up a 16-byte descriptor, so a script image `$N` displays decoded bitmap `$N−1` for positive `$N`. Example initial Tiki `$001 → bitmap $000`; actor `$04` `$06F → $06E`, `$05` `$079 → $078`, `$06` `$082 → $081`. The idle/walk meaning of Tiki `$000` remains a separate state-selection investigation. **A script value `$0000` is NOT an instruction to wrap to image `$FF`.** The animation-script interpreter, actor types and raw disk data remain unchanged.
+
+**Generator `$03`:** its raw source stream Disk `$86121`, RAM `$061A8`, contains two `$8048`-separated graphic phases: `$A6,$A6,$A5,$A4,$A3,$A2` and `$A1,$A1,$A2,$A3,$A4,$A5,$A6`. Original renderer conversion yields **opening** bitmap `$A5,$A5,$A4,$A3,$A2,$A1`, **closing** bitmap `$A0,$A0,$A1,$A2,$A3,$A4,$A5`. The first child-request token in the generator descriptor names a separately spawned actor and MUST NEVER be used as the generator's own visible frame. The editor animates the original door frames by default; optional generated-child animations are independent *visual candidates*, not native spawn simulation. As established in v0.11, the `$8048` instruction resets actor counters; it does not specify a dwell on `$A1`. Opening/closing semantic labels reflect the image content, while timing and native branch activation still need behavioural verification.
+
+**Collectibles:** The `$1F` 17-word native source lookup at RAM `$07558` is also one-based. The image word `$BD` at slot 8 renders **bitmap `$BC`**, not bitmap `$BD`; native source word `$BE` at slot 16 renders **bitmap `$BD`**. Whether gameplay selects slot 16 is unproved; original direct placement parameter sets do not include literal `$10`. This resolves why calling `$BD` a slot-8 graphic was wrong. The `$20` native `$CA–$CF` word sequence draws **bitmaps `$C9–$CE`**. Do not create collectible gameplay data from artwork indexes without proving the parameter-to-slot branch.
+
+**Unresolved systems (not discarded):** initial enemy orientation and state; exact generator timing, delays, chains and respawn; projectile object construction versus placing the projectile at level start; the five `$02` boss objective placements and possible dynamic actor `$25` enclosure relation; rideable/flying transport compositions, and warp special routing beyond the ordinary 12 links. See [Further Investigations](05-further-investigations.md).
+
+![Verified one-based script-to-bitmap references](images/p19_native_one_based_renderer.png)
+
+![Generator animation opened and closed from original script](images/p19_native_generator_open_close.png)
+
+
+## P18 — Native generator chains, linked warps and flying transport (14 October 2026)
+
+**Current source authority:** user's original `Disk.1` SHA256 `fec7ce66934497b65745aa658599bdc697cf0ea0111d77d211fce3f48e27b416` and `Stage 1_1.uss`, cross-tested against native source windows. All `app/` art and level contents are decoded from the opened disk; Wiki PNGs are *documentation only*.
+
+**Tiki correction:** the user identifies frame **`$000` as standing Tiki**. His earlier observation that `$001` may begin walking was mistakenly interpreted as a requirement to replace the first Tiki graphic. The original type `$00` animation script at Disk `$8AEE6` begins `$001,$001,$002,$002,$001,$001,$003,$003,$8000`; this proves a source-script sequence, *not* the absence of `$000` as an idle state or its separate selector. The editor restores `$000` to the start of Tiki's gallery and default standing preview. Do not reinstate the incorrect P17 `$001`-as-standing interpretation.
+
+### Native `$03` generator requests are not one-frame creatures
+
+The compressed 432-byte source at Disk `$85C07..$85DB6` has **19 original variants** (18 used). Each descriptor begins with a horizontal/vertical absolute-distance threshold. The game scanner RAM `$05FD2` checks both before creating a child. The source scripts contain **multiple actor-request records** in many variants. The actor factory RAM `$05872` consumes two bytes after a positive request type, so lexical inspection can recover request triplets without simulating the negative control opcodes. Examples:
+
+| Variant | Threshold ΔX / ΔY | Source request types, in encoded order | Interpretation |
+|---|---:|---|---|
+| `$00` | 32 / 160 | `$0A` | One request in descriptor |
+| `$03` | 50 / 100 | `$0C,$0C,$0C,$0C` | Repetition with `$FE` timing bytes |
+| `$06` | 100 / 100 | `$04,$04,$05,$06` | **Mixed actor types** in original generator script |
+| `$0A` | 80 / 100 | `$08,$17` | Two types in one descriptor |
+| `$0E` | 80 / 150 | `$0E,$07,$0E,$0E` | Mixed types and intervening controls |
+| `$12` | 160 / 20 | `$17` | Unused stock selector; aliases `$02` |
+
+`$FC`, `$FD`, `$FE`, `$FF` are real native control bytes; `$FE` has one delay byte. **An encoded request list is not an executed spawn chronology**: `$FF` reload, `$FD` state changes, scheduler conditions, occupancy and player movement must be traced before asserting which creatures appear, when, facing which direction or in what quantities. The editor displays requests in read-only inspection and the verified rectangular distance thresholds; the highlighted rectangle is *not* the same as a patrolling range or guaranteed visible zone.
+
+![All native descriptor thresholds and request tokens](images/p18_generator_native_requests.png)
+
+### True two-way warp navigation
+
+The P09 ordinary table contains **12 configured source→destination links**, derived from the native `$95`-RLE range Disk `$84B14..$84B7F`. The editor now lists outgoing and incoming links for each level. Clicking an **IN** opens the linked **OUT** source stage and highlights its source anchor; clicking an **OUT** opens the linked **IN** target stage and highlights its destination. Navigation also works across folded Worlds. The target's destination fields are raw pixel/position values and remain provisionally projected; no origin/arrival bytes are edited. Eight all-zero rows denote absence of *ordinary-table* transitions only; special 4-4b rescue and boss transitions are separate systems.
+
+![Ordinary transition links from native source](images/p18_warp_links.png)
+
+### Flying transport is native artwork, not a missing sprite bank
+
+Source scripts for actor types **`$21,$22,$23,$25,$27`** each include image **`$5D`**. The user's recognised artwork `$3F/$40` is a purple rider; `$5D` depicts a flying ostrich-like transport. Image `$40` is present in type `$11`'s first native script. This supports keeping **rider** and **transport** available separately in the gallery; it does **not** prove a particular composite, vertical offset, initial combination or which actor owns a rider at any given time. There is one direct stock type `$21` placement on 1-2 at `(37,23)`; no direct type `$25` placement. An optional read-only art toggle can show `$5D` at that type `$21` anchor for review rather than overwriting the native script or claiming an exact startup frame.
+
+![Rider $3F/$40 and transport $5D native bitmap comparisons](images/p18_transport_source_frames.png)
+
+### Boss and standalone enemy shots: current evidence
+
+Type `$02` occurs once in each boss-ending `_4` stage: **five source placements**. The original **type `$25` has zero direct placements** in the 599 stock records, although it is present in the 46-entry native dispatch table and its animation stream refers to `$5D`. Thus the user's observation of “object `$25`” as a closure trigger is an important lead, *not yet identified as a source type-$25 placement*. Determine whether `$25` denotes a different object, dynamic actor, image or control field. The closed-arena trigger and boss sprite assignments require additional original-code work.
+
+Bullets/effects can be spawned by code: type `$06` installs a secondary `$8C–$8F` animation (P15). There is **no verified mechanism for declaring arbitrary bullet objects as four-byte start placements**; adding them is not safe given contiguous entity lists and unknown factory requirements. The P18 editor allows **visual-only placement of any frame on any current map** for testing, without adding entity records or enabling writes.
+
+### Native dimensions versus stored map
+
+Map headers at `map offset − $80` declare width (`+$02`) and active height (`+$04`); all 21 raw storage grids hold 64×64 cells. For level **1-1**, native header at Disk `$18C00` states `64×14`, not `64×17`; the user's 17-row impression could involve camera rows or display composition, but the native header must not be changed until rendering logic is traced. Special 4-4 and 4-4b each declare **64×48**, and have distinct classification tables.
+
+![Header-declared active height versus observed 17-row estimate](images/p18_native_dimensions.png)
+
+---
+
+## P17 — Native imagery reviewed in editor v0.7
+
+The owner identified several **presentation offsets**, not defects in the 289-image source decoder. Original artwork and descriptor offsets still decode from the user-opened `Disk.1` only. The reviewed display defaults are: **Tiki `$000` standing (P18 correction; `$001` begins the first source script)**, **caged kiwi `$D9`** before the first rescue/end animation `$DA`, and bonus browsing **`$C9..$CF`** (the native `$20` script still explicitly starts `$CA` and has six original referenced images). The editor now uses `$D9` as the *provisional displayed bitmap* for type `$01/$02` objective placements rather than treating their first script frame `$DA` as a static captive kiwi. That is a visual distinction, not a proof of object lifecycle or an alteration to the source script.
+
+The native `$03` source script's first image words actually include `$A6,$A5,$A4...`. The owner reports `$A6` is enemy art and requests the **reviewed visual grouping to begin `$A7`**. Therefore the browser presents a separate reviewed `$A7..$AA` group, while preserving a distinct *RAW native script `$03`* listing with all its real words. Neither may be misrepresented as the other's source. Likewise type `$05`'s artwork must not be truncated after movement frames or combined into one undifferentiated creature: `$78..$7C` movement, `$7D..$7E` death/debris and `$7F..$80` firing/projectiles are now separate owner-reviewed visual groups as well as a combined `$78..$80` family shown when inspecting type `$05`. Original native `$05`'s initial script segment is still `$79..$7D`; later referenced graphics remain source data, not guaranteed animation states.
+
+The 12 existing ordinary source warps can display the original two-frame **`$28/$29`** animated warp artwork over their source points. The native directory's signed drawing offsets are applied; exact trigger-to-art positioning is still provisional. Incoming warp markers remain visible because their destination projection is not independently proved. The game does not store extra placement sprite IDs inside the ordinary warp rows.
+
+![P17 corrected Tiki, kiwi, bonus, generator group, actor $05 phases and two warp frames — documentation-only original Disk.1 source graphics](images/p17_corrected_sprite_families.png)
+
+## Fixed generators and automatically projected native artwork
+
+**Native-script source match:** the 19 `$03` generator variants can now be decoded from their original `$95`-RLE descriptor block on Disk `$85C07..$85DB6`, yielding **432 source-backed bytes** (savestate RAM `$05C90..$05E3F`). In all 19 native scripts the first byte after the two activation-distance words is `$FC`, followed by the original **first actor-request type**. The common factory code invoked by the scheduler already establishes that this following value is an actor-type request, not an image number. The first actor IDs in variant order 0–18 are `$0A,$11,$17,$0C,$16,$0D,$04,$06,$14,$0B,$08,$13,$12,$15,$0E,$0F,$10,$08,$17`. **298/298 original generators** resolve to one of these descriptors. The first requested actor can have a native animation script and a candidate bitmap from the same Disk.1. The image selection and sprite positioning remain **preview hypotheses**—the game creates a movable child, and the generator may trigger subsequent script requests rather than producing only one creature.
+
+**Editor behaviour:** enable `Original graphics on map` and `Preview generator children` to render candidate child sprites over generator anchors, using the native sprite directory's signed drawing offsets. They are lower-opacity than directly placed actor graphics; disabling the child-preview toggle reveals source markers without changing the level. Selecting a native generator in `Inspect entities` exposes its variant, first requested actor type and proximity thresholds. Any per-placement image override is a browser-only review observation, never a writable source record. Existing owner-confirmed actor `$04/$05/$06` leading frames and direct hero `$00` animation references remain separate from the generic generator scripts.
+
+![Actual Disk.1 scenery and source-linked direct creature/entry graphic previews, level 1-1](images/p16_source_linked_map_art_1_1.png)
+![Native generator first-child graphic previews at source anchors, level 2-2](images/p16_source_linked_map_art_2_2.png)
+
+
+## Original disk-derived collectible artwork and entity roles (P13–P14)
+
+**Collectibles, not enemy actors:** type `$1F` is the directly placed fruit/item family (29 records), while `$20` is the six-parameter letter/bonus family (30 records). Their original `$1F` stream lists non-sequential item images, while the indexed **visual** item category now covers `$B0..$C8`; bonus browsing adds `$C9` before the native `$20` script family `$CA..$CF`; all original image pixels now decode from `Disk.1` alone. Some `$1F` records may choose an alternate frame or animate dynamically; the precise per-instance type+parameter→image selection remains unproved. The editor must make the full image catalogue available, not artificially stop `$1F` at `$BD`. `$BD` is part of this set, whether or not the owner has previously encountered it in retail gameplay.
+
+**Corrected indexed collectible sequence:** the first **17 consecutive big-endian words** of type `$1F`'s source at Disk `$874CE` are original image IDs in a **non-numeric order**:
+
+```text
+slot  00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F 10
+image B0 B1 B2 B3 B4 B5 B6 B7 BD B9 BA BF BC B8 BB C0 BE
+```
+
+In particular, **image `$BD` is slot 8**, whereas slot 13 (decimal) is `$B8`. The P13 assumption `image = $B0 + slot` is disproved for slots 8 and above. This proves image-table order, **not** the runtime relationship between the placement fourth byte and the selection slot; the P14 inspector labels any mapped image a **candidate**. The 29 stock `$1F` records still contain only parameter bytes `$00,$02,$03,$06,$40,$41,$46` (high `$40` semantics unresolved). The first six `$20` words at Disk `$87518` remain `$CA..$CF` and do not prove parameter→image either.
+
+![Original $1F image-slot table from Disk.1, including $BD at slot eight](images/p14_collectible_slot_table_BD.png)
+
+![Complete original Disk.1 collectible graphics $B0-$C9, with $BD](images/p13_collectibles_extended_B0_C9.png)
+
+**Test placement:** viewer can place a **temporary non-exportable visual projection** of arbitrary selected image including `$BD` onto 1-1 by clicking its map. It DOES NOT insert a four-byte record or produce a playable collectible. To add a real `$BD` pickup will require proving its `$1F` parameter selection and either safe same-size record substitution with in-game tests or a controlled new-list relocation, given the packed 599-record block. No guess-based save path is enabled.
+
+**Scope:** P14 independently matches 64 original decompressed bytes to live RAM for **39/46** actor-type sequences. Seven types `$08,$1B,$1C,$1D,$1E,$24,$26` remain unproven source-offset cases, not "missing sprite images" — all 289 original image records are still available in the catalogue.
+
+**Creature identity and animation bounds (P15 correction):** the owner identifies the leading original bitmap one image *before* the first ordinary image in the native actor stream: type `$04` starts visually at `$6E`, `$05` at `$78`, and `$06` at `$81`. These leading frames are source-derived graphics, but their use as an idle/initial runtime state remains **owner identification**, not an independently traced instruction. The first straight-line source-script segments remain `$6F..$73`, `$79..$7D` and `$82..$84`, respectively. P15 has additionally decoded each **complete, source-backed script-data envelope**, including words after reset/branch commands. This proves source references, **not** that all referenced images depict the same creature or are seen in one animation. The source type `$05` envelope references images through `$81`; the artwork at `$81` is the owner-identified leading frame of type `$06`, so it must **not** be merged into the type `$05` species group. The editor explicitly separates creature art from later effects and other images.
+
+**Owner-observed type `$04` phases (not native trigger proof):** `$6E–$70` standing/walking; `$71–$72` firing; `$73–$74` death; `$75–$77` weapon/projectile-related graphics (potentially a separate entity). Labels are provisional; `$76/$77` are not demonstrated to occur in the type `$04`'s bounded source stream. Other types' animation phases need gameplay validation.
+
+**Original image `$8D` is referenced in native game code, not an orphan collectible.** Native type `$06` handler code stores pointer `$0000838E` into **`+$14(A4)`** of a secondary object. The pointed-to word stream at RAM `$0838E` contains `008C 008D 008E 008F 8000`. Image `$8D` is a source-decoded **23×10 curved red/orange graphic** with hotspot `(-12,-2)`; visually it belongs with a projectile/effect-like family, not with collectible `$1F` or `$20`. There are **15 direct source type-`$06` placements**, including four on **level 1-1**: `(34,6)`, `(49,10)`, `(50,7)`, `(51,4)` (source offsets `$8CFFE,$8D00E,$8D012,$8D016`). The native code associates `$8D` with this *secondary animation*, but the event that causes it to appear and its live position have not been observed. Do **not** render `$8D` at the parent position as a definite gameplay object or assume it is a new collectible. There is no identified independent placed `$8D` collectible record. Details and exact source opcode addresses: [Game Code and Runtime](04-game-code-and-runtime.md).
+
+![Original Disk.1 enemy image families, including user-identified first poses](images/p15_native_actor_leading_images.png)
+![Original type-$06 secondary graphic $8D and native RAM/Disk code references](images/p15_image_8d_native_source.png)
+![Level 1-1 original scenery and four stock type-$06 parent placements, with tentative first-pose art](images/p15_type06_1_1_parent_preview.png)
+
+![Verified first linear script frames $04/$05/$06](images/p14_native_first_script_segments.png)
+![Uncommon original $BD image to preview on 1-1](images/p13_object_BD_native.png)
+![Original Disk.1 map and source-derived $BD experimental ghost in 1-1](images/p13_BD_1_1_visual_preview.png)
+
+## Native level-transition table, trigger checks and 4-4b distinction
 
 ## Native graphic identities for placed actors — verified stock artwork (13 October 2026)
 
-The **original game** animation interpreter (RAM `$0B3F0`) and image directory (`$039AA6`) now establish native moving graphics, rather than speculative bitmap probes. Original `Disk.1` opcode bytes match the game-running RAM routine that resolves the descriptor and blits loaded data; the 289 stock bitmaps were decoded from attached original `Stage 1_1.uss`. See [Game Code and Runtime](04-game-code-and-runtime.md) for exact 16-byte descriptor, `mask + four plane-major colour bands`, palette and reproducer.
+The **original game** animation interpreter (RAM `$0B3F0`) and image directory (`$039AA6`) now establish native moving graphics, rather than speculative bitmap probes. Original `Disk.1` opcode bytes match the game-running RAM routine that resolves the descriptor and blits loaded data; P12 first decoded the bitmaps from `Stage 1_1.uss`, and P13 decoded all 289 independently from original `Disk.1`. See [Game Code and Runtime](04-game-code-and-runtime.md) for exact 16-byte descriptor, `mask + four plane-major colour bands`, palette and reproducer.
 
 | Source actor | Native animation sequence | Decoded image family | Visual identification / limit |
 |---|---|---|---|
 | Player/Tiki | player actor animation control | `$00..` original frames | Recognisable original yellow Tiki sprite with purple boots; dimensions 16×22 for `$00`, varying for poses. |
-| Direct `$04` | RAM `$080D8`; Disk `$8804E` | `$6F..` | Genuine creature/enemy-family art. Exact per-placement frame/pose unproved. |
-| Direct `$05` | RAM `$08DD8`; Disk `$88D50` | `$79..` | Genuine creature/enemy-family art; pose per placement still dynamic. |
-| Direct `$06` | RAM `$0832A`; Disk `$882A2` | `$82..` | Genuine creature/enemy-family art. |
-| Direct `$1F` (29 placed) | RAM `$07558`; Disk `$874CE` | **`$B0..$BD`** | **Original fruit, collectables and other pickup-looking objects**. Visual items vary by frame. Parameter-to-frame mapping and exact game effect still to verify. |
+| Direct `$04` | RAM `$080D8`; Disk `$8804E` | Owner first `$6E`; bounded code refs `$6F–$75` | `$6E–$70` motion, `$71–$72` firing, `$73–$74` death (owner observation); `$75` onward may be a separate weapon/effect. |
+| Direct `$05` | RAM `$08DD8`; Disk `$88D50` | Owner first `$78`; bounded refs `$79–$81` | `$78–$7D` visually grouped creature; `$7E–$80` effect/miscellaneous, `$81` a distinct leading enemy frame (owner). |
+| Direct `$06` | RAM `$0832A`; Disk `$882A2` | Owner first `$81`; bounded refs `$82–$8F` | Source-linked *secondary* `$8C–$8F` effect stream, including `$8D`, is not a static parent pose. |
+| Direct `$1F` (29 placed) | RAM `$07558`; Disk `$874CE` | **`$B0..$C9`** | **Original fruit, collectables and other pickup-looking objects**. Visual items vary by frame. Parameter-to-frame mapping and exact game effect still to verify. |
 | Direct `$20` (30 placed) | RAM `$075A6`; Disk `$87518` | **`$CA..$CF`** | **Original letter/bonus symbols**. Six pre-placed parameter variants `$00..$05` and six images are consistent, but parameter → specific image/reward must still be traced before writing actors. |
 
-**Distinguish two certainty levels.** That these bitmap images are original, and that the animation families contain these IDs, is confirmed by native RAM and executable source matches. **The precise image chosen at an arbitrary placement and the animation phase are *not* confirmed**. The editor's optional artwork layer therefore uses a clearly labelled representative family preview (off by default), not an asserted correct item for every `$1F/$20` record. Generator type `$03` contains a script selecting a child actor; draw a generator marker until its full script→actor mapping is proved, never an arbitrary monster.
+**Distinguish two certainty levels.** That these bitmap images are original, and that the animation families contain these IDs, is confirmed by native RAM and executable source matches. **The precise image chosen at an arbitrary placement and the animation phase are *not* confirmed**. The editor's optional artwork layer uses a clearly labelled source-table **candidate** or first linear-script pose; these are not asserted correct for every `$1F/$20` record. The user can select a source placement in **Inspect entities**, choose any of the 289 native frames and apply a temporary per-placement review override, then export observations as JSON without editing Disk.1. Generator type `$03` contains a script selecting a child actor; draw a generator marker until its full script→actor mapping is proved, never an arbitrary monster.
 
 ![Native fruit and other type $1F objects](images/p12_items_1f.png)
 
